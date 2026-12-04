@@ -217,6 +217,7 @@ private struct WidgetQuietQuoteLayout: Layout {
     let leadingInset: CGFloat
     let bottomInset: CGFloat
     let gap: CGFloat
+    let medium: Bool
     let hasHeader: Bool
     let minimumHeaderWidth: CGFloat
     let artworkLeading: CGFloat
@@ -237,7 +238,7 @@ private struct WidgetQuietQuoteLayout: Layout {
                           height: max(1, size.height - bottomInset - top))
         let grid = WidgetQuietnessGrid(composition: composition, region: region, crop: crop, size: size, artworkLeading: artworkLeading)
         var areas = [free]
-        let sideX = leadingInset + headerWidth + gap
+        let sideX = leadingInset + headerWidth + (medium ? 12 : gap)
         if hasHeader, size.width - inset - sideX >= 88 {
             areas.append(CGRect(x: sideX, y: inset, width: size.width - inset - sideX,
                                 height: max(1, size.height - inset - bottomInset)))
@@ -272,7 +273,8 @@ private struct WidgetQuietQuoteLayout: Layout {
                         let surrounding = rect.insetBy(dx: -3, dy: -3).intersection(area)
                         let overlap = grid.faceOverlap(in: rect)
                         let facePenalty: CGFloat = overlap > 0 ? 1000 + overlap * 100 : 0
-                        let score = grid.ink(in: surrounding) * 3 + facePenalty
+                        let unusedWidthPenalty = medium ? xRange / width : 0
+                        let score = grid.ink(in: surrounding) * 3 + facePenalty + unusedWidthPenalty
                             + (1 - candidate.fontSize / largestFittingFont) * 0.9
                             + abs(rect.midY - area.midY) / max(1, area.height) * 0.025
                             + CGFloat(column) * 0.002
@@ -365,7 +367,8 @@ struct ArtworkWidgetView: View {
         let inset: CGFloat = small ? min(10, size.width * 0.06) : (medium ? 12 : 16)
         let leadingInset = inset + leadingInsetIncrease
         let availableWidth = max(1, size.width - leadingInset - inset)
-        let widthFractions: [CGFloat] = fitsHorizontalArtwork ? [1, 0.8, 0.64, 0.48, 0.36, 0.28]
+        let widthFractions: [CGFloat] = medium ? [1, 0.8, 0.72, 0.64, 0.56, 0.48, 0.36, 0.28]
+            : iPadWide ? [1, 0.8, 0.64, 0.48, 0.36, 0.28]
             : (family == .systemLarge && size.width >= 330 ? [0.8, 0.7, 0.6] : [1, 0.8, 0.64, 0.48, 0.36])
         let quoteWidths: [CGFloat] = visibleQuote == nil ? []
             : widthFractions
@@ -393,9 +396,9 @@ struct ArtworkWidgetView: View {
         return WidgetQuietQuoteLayout(size: size, crop: crop, composition: page.widgetComposition,
                                       region: page.illustrationRegion, inset: inset, leadingInset: leadingInset,
                                       bottomInset: bottomInset, gap: medium ? 6 : (small ? 8 : 12),
-                                      hasHeader: display.showsDate || lunarDate != nil,
+                                      medium: medium, hasHeader: display.showsDate || lunarDate != nil,
                                       // WidgetKit may underestimate the intrinsic date width on the Home Screen.
-                                      minimumHeaderWidth: display.showsDate ? metadataSize * 9 : 0,
+                                      minimumHeaderWidth: display.showsDate && !medium ? metadataSize * 9 : 0,
                                       artworkLeading: fitsHorizontalArtwork ? size.width / 3 : 0, candidates: candidates) {
             VStack(alignment: .leading, spacing: small || medium ? 3 : 6) {
                 if display.showsDate {
@@ -404,7 +407,7 @@ struct ArtworkWidgetView: View {
                 }
                 lunarLabel(size: (small || medium ? 9 : 13) + metadataSizeIncrease)
             }
-            .fixedSize(horizontal: false, vertical: true)
+            .fixedSize(horizontal: medium, vertical: true)
             ForEach(candidates.indices, id: \.self) { index in
                 let candidate = candidates[index]
                 if candidate.truncates {
