@@ -29,9 +29,7 @@
 <string>UIInterfaceOrientationLandscapeLeft</string>
 <string>UIInterfaceOrientationLandscapeRight</string>
 </array>
-<key>UILaunchScreen</key><dict>
-<key>UIColorName</key><string>LaunchPaper</string>
-</dict>
+<key>UILaunchStoryboardName</key><string>BrandLaunch</string>
 <key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><true/></dict>
 <key>FIREBASE_ANALYTICS_COLLECTION_ENABLED</key><true/>
 <key>FirebaseAutomaticScreenReportingEnabled</key><false/>

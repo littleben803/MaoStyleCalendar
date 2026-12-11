@@ -295,6 +295,11 @@ final class AppSettingsLibrary: ObservableObject {
 }
 
 struct AppSettingsView: View {
+    @Environment(\.openURL) private var openURL
+    #if DEBUG && os(iOS)
+    @Environment(\.requestReview) private var requestReview
+    #endif
+
     private static let unlockRowInset: CGFloat = 8
 
     @EnvironmentObject private var settings: AppSettingsLibrary
@@ -382,12 +387,22 @@ struct AppSettingsView: View {
                 } label: {
                     Label(settings.text("苹果标准许可协议（EULA）", "Apple Standard EULA"), systemImage: "doc.badge.gearshape")
                 }
+                Button {
+                    openURL(URL(string: "https://apps.apple.com/app/id6833003207?action=write-review")!) { accepted in
+                        if accepted { AppAnalytics.log(.reviewStoreOpenAccepted) }
+                    }
+                } label: {
+                    Label(settings.text("去 App Store 评分", "Rate on the App Store"), systemImage: "star")
+                }
                 valueRow(settings.text("版本号", "Version"), icon: "info.circle", value: version)
             }
 
             #if DEBUG
             Section(settings.text("调试", "Debug")) {
                 #if os(iOS)
+                Button { requestReview() } label: {
+                    Label(settings.text("测试评分弹窗", "Test Rating Prompt"), systemImage: "star.bubble")
+                }
                 Toggle(isOn: $settings.alwaysShowsOnboarding) {
                     Label(settings.text("始终显示首次引导", "Always Show Onboarding"), systemImage: "sparkles.rectangle.stack")
                 }

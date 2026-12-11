@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="23000" targetRuntime="iOS.CocoaTouch" useAutolayout="YES" launchScreen="YES" useTraitCollections="YES" useSafeAreas="YES" initialViewController="launch">
+    <device id="retina6_12" orientation="portrait" appearance="light" />
+    <dependencies>
+        <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="23000" />
+        <capability name="Safe area layout guides" minToolsVersion="9.0" />
+    </dependencies>
+    <scenes>
+        <scene sceneID="scene">
+            <objects>
+                <viewController id="launch" sceneMemberID="viewController">
+                    <view key="view" id="canvas">
+                        <rect key="frame" x="0.0" y="0.0" width="393" height="852" />
+                        <subviews>
+                            <imageView userInteractionEnabled="NO" contentMode="scaleAspectFit" image="LaunchPortrait.jpg" translatesAutoresizingMaskIntoConstraints="NO" id="art" />
+                            <imageView userInteractionEnabled="NO" contentMode="scaleAspectFit" image="LaunchWide.jpg" translatesAutoresizingMaskIntoConstraints="NO" id="wide" />
+                        </subviews>
+                        <viewLayoutGuide key="safeArea" id="safe" />
+                        <color key="backgroundColor" red="0.964706" green="0.941176" blue="0.894118" alpha="1" colorSpace="custom" customColorSpace="sRGB" />
+                        <constraints>
+                            <constraint firstItem="art" firstAttribute="leading" secondItem="safe" secondAttribute="leading" id="left" />
+                            <constraint firstItem="art" firstAttribute="trailing" secondItem="safe" secondAttribute="trailing" id="right" />
+                            <constraint firstItem="art" firstAttribute="top" secondItem="safe" secondAttribute="top" id="top" />
+                            <constraint firstItem="art" firstAttribute="bottom" secondItem="safe" secondAttribute="bottom" id="bottom" />
+                            <constraint firstItem="wide" firstAttribute="leading" secondItem="safe" secondAttribute="leading" id="wide-left" />
+                            <constraint firstItem="wide" firstAttribute="trailing" secondItem="safe" secondAttribute="trailing" id="wide-right" />
+                            <constraint firstItem="wide" firstAttribute="top" secondItem="safe" secondAttribute="top" id="wide-top" />
+                            <constraint firstItem="wide" firstAttribute="bottom" secondItem="safe" secondAttribute="bottom" id="wide-bottom" />
+                        </constraints>
+                        <variation key="default">
+                            <mask key="subviews">
+                                <exclude reference="wide" />
+                            </mask>
+                            <mask key="constraints">
+                                <exclude reference="wide-left" />
+                                <exclude reference="wide-right" />
+                                <exclude reference="wide-top" />
+                                <exclude reference="wide-bottom" />
+                            </mask>
+                        </variation>
+                        <variation key="widthClass=regular">
+                            <mask key="subviews">
+                                <exclude reference="art" />
+                                <include reference="wide" />
+                            </mask>
+                            <mask key="constraints">
+                                <exclude reference="left" />
+                                <exclude reference="right" />
+                                <exclude reference="top" />
+                                <exclude reference="bottom" />
+                                <include reference="wide-left" />
+                                <include reference="wide-right" />
+                                <include reference="wide-top" />
+                                <include reference="wide-bottom" />
+                            </mask>
+                        </variation>
+                        <variation key="heightClass=compact">
+                            <mask key="subviews">
+                                <exclude reference="art" />
+                                <include reference="wide" />
+                            </mask>
+                            <mask key="constraints">
+                                <exclude reference="left" />
+                                <exclude reference="right" />
+                                <exclude reference="top" />
+                                <exclude reference="bottom" />
+                                <include reference="wide-left" />
+                                <include reference="wide-right" />
+                                <include reference="wide-top" />
+                                <include reference="wide-bottom" />
+                            </mask>
+                        </variation>
+                    </view>
+                </viewController>
+                <placeholder placeholderIdentifier="IBFirstResponder" id="responder" sceneMemberID="firstResponder" />
+            </objects>
+        </scene>
+    </scenes>
+    <resources>
+        <image name="LaunchWide.jpg" width="1024" height="720" />
+        <image name="LaunchPortrait.jpg" width="402" height="766" />
+    </resources>
+</document>

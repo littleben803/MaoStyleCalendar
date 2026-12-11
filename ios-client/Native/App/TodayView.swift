@@ -1,5 +1,8 @@
 import SwiftUI
 import CalendarCore
+#if os(iOS)
+import StoreKit
+#endif
 
 enum CalendarPalette {
     static let appBackground = Color(red: 0.965, green: 0.942, blue: 0.895)
@@ -70,11 +73,18 @@ struct TodayView: View {
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     #endif
+    #if os(iOS)
+    @Environment(\.requestReview) private var requestReview
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var readingStart: ContinuousClock.Instant?
+    @State private var reviewPending = false
+    #endif
     @Binding var selectedDate: Date
     let routeRevision: Int
     let dateAccess: TodayCardAccess
     let hasFullAccess: Bool
     let onDateLimit: (Date) -> Void
+    var permitsReview = false
     var usesDuoSpread = false
     var fitsTabletCalendar = false
     var fitsDuoSingleCard = false
@@ -156,6 +166,23 @@ struct TodayView: View {
             }
         }
         .animation(detailAnimation, value: showsDetail)
+        #if os(iOS)
+        .onChange(of: canReview) { _, allowed in
+            reviewPending = false
+            readingStart = allowed && showsDetail ? .now : nil
+        }
+        .onDisappear { readingStart = nil; reviewPending = false }
+        .onChange(of: selectedDate) { reviewPending = false; readingStart = nil }
+        .onChange(of: routeRevision) { reviewPending = false; readingStart = nil }
+        .onChange(of: isDraggingDate) { if isDraggingDate { reviewPending = false } }
+        .task(id: reviewPending) {
+            guard reviewPending else { return }
+            do { try await Task.sleep(for: .seconds(reduceMotion ? 1.2 : 1.55)) } catch { return }
+            guard !Task.isCancelled, canReview, !showsDetail, !isChangingDate else { return }
+            reviewPending = false
+            if CalendarReviewPolicy.claimRequest() { requestReview() }
+        }
+        #endif
         .onChange(of: selectedDate) { _, _ in AppAnalytics.log(.dayChanged) }
         .onChange(of: selectedDate, initial: true) { _, _ in
             updateBackingCards(direction: 1)
@@ -475,12 +502,29 @@ struct TodayView: View {
 
     private func openDetail() {
         guard !showsDetail, !isDraggingDate, !isChangingDate else { return }
+        #if os(iOS)
+        reviewPending = false
+        readingStart = canReview ? .now : nil
+        #endif
         AppAnalytics.log(.detailOpened)
         if !usesDuoSpread { showsDetail = true }
         detailHeadingFocused = true
     }
 
+    #if os(iOS)
+    private var canReview: Bool {
+        permitsReview && scenePhase == .active && UIDevice.current.userInterfaceIdiom == .phone
+    }
+    #endif
+
     private func closeDetail() {
+        #if os(iOS)
+        if showsDetail, canReview, let readingStart, readingStart.duration(to: .now) >= .seconds(8) {
+            CalendarReviewPolicy.recordReading()
+            reviewPending = true
+        }
+        readingStart = nil
+        #endif
         showsDetail = false
         detailHeadingFocused = false
     }
@@ -965,3 +1009,44 @@ private extension EditorialSectionKind {
         }
     }
 }
+
+#if os(iOS)
+@MainActor
+enum CalendarReviewPolicy {
+    private static let defaults = UserDefaults.standard
+
+    private static func recordDay(_ key: String, limit: Int, now: Date) {
+        let day = Calendar(identifier: .gregorian).dateComponents(in: .current, from: now)
+        let dayKey = "\(day.year!)-\(day.month!)-\(day.day!)"
+        var days = defaults.stringArray(forKey: key) ?? []
+        guard days.count < limit, !days.contains(dayKey) else { return }
+        days.append(dayKey)
+        defaults.set(days, forKey: key)
+    }
+
+    static func recordVisit(now: Date = .now) {
+        if defaults.object(forKey: "review.firstVisit") == nil {
+            defaults.set(now, forKey: "review.firstVisit")
+        }
+        recordDay("review.visitDays", limit: 3, now: now)
+    }
+
+    static func recordReading(now: Date = .now) {
+        recordDay("review.readingDays", limit: 2, now: now)
+    }
+
+    static func claimRequest(now: Date = .now) -> Bool {
+        guard let first = defaults.object(forKey: "review.firstVisit") as? Date,
+              now.timeIntervalSince(first) >= 7 * 86400,
+              defaults.stringArray(forKey: "review.visitDays")?.count == 3,
+              defaults.stringArray(forKey: "review.readingDays")?.count == 2,
+              let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+              version != defaults.string(forKey: "review.lastVersion") else { return false }
+        if let last = defaults.object(forKey: "review.lastRequest") as? Date,
+           now.timeIntervalSince(last) < 180 * 86400 { return false }
+        defaults.set(now, forKey: "review.lastRequest")
+        defaults.set(version, forKey: "review.lastVersion")
+        return true
+    }
+}
+#endif

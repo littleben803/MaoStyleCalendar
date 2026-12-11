@@ -10,6 +10,7 @@ import FirebaseAnalytics
 enum AppAnalytics {
     enum Event: String {
         case dayChanged = "calendar_day_changed"
+        case reviewStoreOpenAccepted = "review_store_open_accepted"
         case detailOpened = "quote_detail_opened"
         case wallpaperExported = "wallpaper_export_prepared"
         case paywallViewed = "paywall_viewed"

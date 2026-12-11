@@ -10,6 +10,7 @@ struct RootTabView: View {
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     #endif
+    @State private var widgetReviewSuppressed = false
     @State private var selection: AppTab = .today
     @State private var hingeIsOpen = false
     @State private var duoDetailItem: CatalogItem?
@@ -56,7 +57,11 @@ struct RootTabView: View {
             #endif
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
+            if phase == .background { widgetReviewSuppressed = false }
             if phase == .active {
+                #if os(iOS)
+                if UIDevice.current.userInterfaceIdiom == .phone { CalendarReviewPolicy.recordVisit() }
+                #endif
                 settings.reload()
                 refreshTodayAccess()
             }
@@ -269,6 +274,7 @@ struct RootTabView: View {
             dateAccess: todayAccess,
             hasFullAccess: canBrowseAllTodayCards,
             onDateLimit: requestTodayPaywall,
+            permitsReview: selection == .today && !widgetReviewSuppressed && !showsTodayPaywall && !hingeIsOpen,
             usesDuoSpread: usesDuoSpread,
             fitsTabletCalendar: fitsTabletCalendar,
             fitsDuoSingleCard: fitsDuoSingleCard
@@ -314,6 +320,7 @@ struct RootTabView: View {
             return
         }
 
+        widgetReviewSuppressed = true
         selection = .today
         refreshTodayAccess()
         if todayAccess.allows(destination, hasFullAccess: canBrowseAllTodayCards) {

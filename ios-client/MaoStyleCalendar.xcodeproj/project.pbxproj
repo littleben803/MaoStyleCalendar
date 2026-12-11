@@ -66,10 +66,12 @@
 		0000000000000000000000A9 /* Native/App/WidgetArtworkQA.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0000000000000000000000A8 /* Native/App/WidgetArtworkQA.swift */; };
 		0000000000000000000000AB /* Native/Resources/Brand.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 0000000000000000000000AA /* Native/Resources/Brand.xcassets */; };
 		0000000000000000000000AF /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 0000000000000000000000AE /* InfoPlist.strings */; };
-		0000000000000000000000B1 /* Native/App/BrandOpeningView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0000000000000000000000B0 /* Native/App/BrandOpeningView.swift */; };
 		0000000000000000000000B3 /* Native/App/OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0000000000000000000000B2 /* Native/App/OnboardingView.swift */; };
 		0000000000000000000000B4 /* Native/App/OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0000000000000000000000B2 /* Native/App/OnboardingView.swift */; };
 		0000000000000000000000B6 /* Native/Resources/OnboardingPreview in Resources */ = {isa = PBXBuildFile; fileRef = 0000000000000000000000B5 /* Native/Resources/OnboardingPreview */; };
+		CDA000000000000000000002 /* Native/Resources/BrandLaunch.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = CDA000000000000000000001 /* Native/Resources/BrandLaunch.storyboard */; };
+		CDB0000000000000000000AF /* LaunchPortrait.jpg in Resources */ = {isa = PBXBuildFile; fileRef = CDB0000000000000000000AE /* LaunchPortrait.jpg */; };
+		CDB1000000000000000000AF /* LaunchWide.jpg in Resources */ = {isa = PBXBuildFile; fileRef = CDB1000000000000000000AE /* LaunchWide.jpg */; };
 		F1A000000000000000000002 /* Native/App/AppAnalytics.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1A000000000000000000001 /* Native/App/AppAnalytics.swift */; };
 		F1A000000000000000000003 /* Native/App/AppAnalytics.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1A000000000000000000001 /* Native/App/AppAnalytics.swift */; };
 		F1A000000000000000000005 /* Native/Configuration/GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = F1A000000000000000000004 /* Native/Configuration/GoogleService-Info.plist */; };
@@ -154,9 +156,13 @@
 		0000000000000000000000AA /* Native/Resources/Brand.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Native/Resources/Brand.xcassets; sourceTree = SOURCE_ROOT; };
 		0000000000000000000000AC /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = Native/Resources/en.lproj/InfoPlist.strings; sourceTree = SOURCE_ROOT; };
 		0000000000000000000000AD /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "Native/Resources/zh-Hans.lproj/InfoPlist.strings"; sourceTree = SOURCE_ROOT; };
-		0000000000000000000000B0 /* Native/App/BrandOpeningView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Native/App/BrandOpeningView.swift; sourceTree = SOURCE_ROOT; };
 		0000000000000000000000B2 /* Native/App/OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Native/App/OnboardingView.swift; sourceTree = SOURCE_ROOT; };
 		0000000000000000000000B5 /* Native/Resources/OnboardingPreview */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Native/Resources/OnboardingPreview; sourceTree = SOURCE_ROOT; };
+		CDA000000000000000000001 /* Native/Resources/BrandLaunch.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = Native/Resources/BrandLaunch.storyboard; sourceTree = SOURCE_ROOT; };
+		CDB0000000000000000000AC /* en */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; name = en; path = Native/Resources/en.lproj/LaunchPortrait.jpg; sourceTree = SOURCE_ROOT; };
+		CDB0000000000000000000AD /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; name = "zh-Hans"; path = "Native/Resources/zh-Hans.lproj/LaunchPortrait.jpg"; sourceTree = SOURCE_ROOT; };
+		CDB1000000000000000000AC /* en */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; name = en; path = Native/Resources/en.lproj/LaunchWide.jpg; sourceTree = SOURCE_ROOT; };
+		CDB1000000000000000000AD /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; name = "zh-Hans"; path = "Native/Resources/zh-Hans.lproj/LaunchWide.jpg"; sourceTree = SOURCE_ROOT; };
 		F1A000000000000000000001 /* Native/App/AppAnalytics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Native/App/AppAnalytics.swift; sourceTree = SOURCE_ROOT; };
 		F1A000000000000000000004 /* Native/Configuration/GoogleService-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Native/Configuration/GoogleService-Info.plist"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
@@ -224,9 +230,11 @@
 				F1A000000000000000000004 /* Native/Configuration/GoogleService-Info.plist */,
 				0000000000000000000000B2 /* Native/App/OnboardingView.swift */,
 				0000000000000000000000B5 /* Native/Resources/OnboardingPreview */,
-				0000000000000000000000B0 /* Native/App/BrandOpeningView.swift */,
 				0000000000000000000000AA /* Native/Resources/Brand.xcassets */,
+				CDA000000000000000000001 /* Native/Resources/BrandLaunch.storyboard */,
 				0000000000000000000000AE /* InfoPlist.strings */,
+				CDB1000000000000000000AE /* LaunchWide.jpg */,
+				CDB0000000000000000000AE /* LaunchPortrait.jpg */,
 				0000000000000000000000A8 /* Native/App/WidgetArtworkQA.swift */,
 				0000000000000000000000A1 /* Native/Shared/DailyArtworkLibrary.swift */,
 				0000000000000000000000A4 /* Native/Shared/ArtworkWidgetView.swift */,
@@ -389,7 +397,10 @@
 				F1A000000000000000000005 /* Native/Configuration/GoogleService-Info.plist in Resources */,
 				0000000000000000000000B6 /* Native/Resources/OnboardingPreview in Resources */,
 				0000000000000000000000AB /* Native/Resources/Brand.xcassets in Resources */,
+				CDA000000000000000000002 /* Native/Resources/BrandLaunch.storyboard in Resources */,
 				0000000000000000000000AF /* InfoPlist.strings in Resources */,
+				CDB1000000000000000000AF /* LaunchWide.jpg in Resources */,
+				CDB0000000000000000000AF /* LaunchPortrait.jpg in Resources */,
 				000000000000000000000098 /* Native/Resources/DailyArtwork in Resources */,
 				000000000000000000000091 /* Native/Resources/Legal in Resources */,
 				000000000000000000000026 /* ../docs/design/handoff/v2/fonts/SourceHanSerifSC-Bold.otf in Resources */,
@@ -441,7 +452,6 @@
 			files = (
 				F1A000000000000000000002 /* Native/App/AppAnalytics.swift in Sources */,
 				0000000000000000000000B3 /* Native/App/OnboardingView.swift in Sources */,
-				0000000000000000000000B1 /* Native/App/BrandOpeningView.swift in Sources */,
 				0000000000000000000000A9 /* Native/App/WidgetArtworkQA.swift in Sources */,
 				0000000000000000000000A2 /* Native/Shared/DailyArtworkLibrary.swift in Sources */,
 				0000000000000000000000A5 /* Native/Shared/ArtworkWidgetView.swift in Sources */,
@@ -519,6 +529,24 @@
 			name = InfoPlist.strings;
 			sourceTree = "<group>";
 		};
+		CDB0000000000000000000AE /* LaunchPortrait.jpg */ = {
+			isa = PBXVariantGroup;
+			children = (
+				CDB0000000000000000000AC /* en */,
+				CDB0000000000000000000AD /* zh-Hans */,
+			);
+			name = LaunchPortrait.jpg;
+			sourceTree = "<group>";
+		};
+		CDB1000000000000000000AE /* LaunchWide.jpg */ = {
+			isa = PBXVariantGroup;
+			children = (
+				CDB1000000000000000000AC /* en */,
+				CDB1000000000000000000AD /* zh-Hans */,
+			);
+			name = LaunchWide.jpg;
+			sourceTree = "<group>";
+		};
 /* End PBXVariantGroup section */
 
 /* Begin XCBuildConfiguration section */
@@ -566,7 +594,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.3;
+				MARKETING_VERSION = 1.0.4;
 				ONLY_ACTIVE_ARCH = YES;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
@@ -600,7 +628,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.3;
+				MARKETING_VERSION = 1.0.4;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",
