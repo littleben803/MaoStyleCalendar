@@ -1,5 +1,6 @@
 #if os(iOS)
 import CalendarCore
+import CoreText
 import ImageIO
 import SwiftUI
 import UIKit
@@ -251,10 +252,12 @@ private struct WidgetQuietQuoteLayout: Layout {
             areas.contains { candidates[index].width <= $0.width + 0.5 && measured[index].height <= $0.height }
         }
         let complete = fitting.filter { !candidates[$0].truncates }
-        let allowed = Set(complete.isEmpty ? fitting : complete)
-        let largestFittingFont = candidates.enumerated().filter { index, candidate in
-            areas.contains { candidate.width <= $0.width + 0.5 && measured[index].height <= $0.height }
-        }.map { $0.element.fontSize }.max() ?? 1
+        let largestFittingFont = fitting.map { candidates[$0].fontSize }.max() ?? 1
+        // Prefer regular type. In compact mode preserve the largest legible size
+        // before optimizing placement over the artwork.
+        let allowed = Set(medium
+            ? complete.filter { candidates[$0].fontSize >= min(13, largestFittingFont) }
+            : (complete.isEmpty ? fitting : complete))
         var bestScore = CGFloat.infinity
         var chosen = free
         var chosenIndex = 1
@@ -275,7 +278,7 @@ private struct WidgetQuietQuoteLayout: Layout {
                         let facePenalty: CGFloat = overlap > 0 ? 1000 + overlap * 100 : 0
                         let unusedWidthPenalty = medium ? xRange / width : 0
                         let score = grid.ink(in: surrounding) * 3 + facePenalty + unusedWidthPenalty
-                            + (1 - candidate.fontSize / largestFittingFont) * 0.9
+                            + (1 - candidate.fontSize / largestFittingFont) * (medium ? 3 : 0.9)
                             + abs(rect.midY - area.midY) / max(1, area.height) * 0.025
                             + CGFloat(column) * 0.002
                         if score < bestScore {
@@ -299,7 +302,7 @@ private struct WidgetQuietQuoteLayout: Layout {
                                   proposal: ProposedViewSize(width: candidates[index - 1].width, height: 1))
         }
         subviews[chosenIndex].place(at: CGPoint(x: bounds.minX + chosen.minX, y: bounds.minY + chosen.minY),
-                          proposal: ProposedViewSize(width: chosen.width, height: chosen.height))
+                          proposal: ProposedViewSize(width: chosen.width, height: medium ? nil : chosen.height))
     }
 }
 
@@ -367,23 +370,30 @@ struct ArtworkWidgetView: View {
         let inset: CGFloat = small ? min(10, size.width * 0.06) : (medium ? 12 : 16)
         let leadingInset = inset + leadingInsetIncrease
         let availableWidth = max(1, size.width - leadingInset - inset)
-        let widthFractions: [CGFloat] = medium ? [1, 0.8, 0.72, 0.64, 0.56, 0.48, 0.36, 0.28]
+        let widthFractions: [CGFloat] = medium ? [1, 0.72, 0.64, 0.56, 0.48, 0.36]
             : iPadWide ? [1, 0.8, 0.64, 0.48, 0.36, 0.28]
             : (family == .systemLarge && size.width >= 330 ? [0.8, 0.7, 0.6] : [1, 0.8, 0.64, 0.48, 0.36])
         let quoteWidths: [CGFloat] = visibleQuote == nil ? []
             : widthFractions
-                .map { availableWidth * $0 }.filter { $0 >= 88 || $0 == availableWidth }
+                .map { medium ? floor(availableWidth * $0) : availableWidth * $0 }.filter { $0 >= 88 || $0 == availableWidth }
         let mediumDaySize = min(63, size.height * 0.37)
         let daySize = small ? mediumDaySize * Self.mediumReferenceDayScale
             : (medium ? mediumDaySize : min(96, size.height * 0.25)) + dateSizeIncrease
-        let quoteSize: CGFloat = iPadWide ? 42 : (small ? 13 : (medium ? 17 : 21))
+        let quoteSize: CGFloat = iPadWide ? 42 : (small ? 13 : (medium ? 20 : 21))
         let minimumQuoteSize: CGFloat = iPadWide ? 36 : (small ? 11 : (medium ? 13 : 16))
         var candidates = quoteWidths.flatMap { width in
             stride(from: Int(quoteSize), through: Int(minimumQuoteSize), by: -1).map {
                 WidgetQuoteCandidate(width: width, fontSize: CGFloat($0))
             }
         }
-        if visibleQuote != nil {
+        if medium {
+            // Keep full-width and beside-date options even for the longest translations.
+            for width in quoteWidths.prefix(4) {
+                for pointSize in stride(from: 12, through: 8, by: -1) {
+                    candidates.append(WidgetQuoteCandidate(width: width, fontSize: CGFloat(pointSize)))
+                }
+            }
+        } else if visibleQuote != nil {
             // Only used when no full quotation fits at the minimum readable size.
             candidates.append(WidgetQuoteCandidate(width: availableWidth, fontSize: minimumQuoteSize, truncates: true))
         }
@@ -414,7 +424,7 @@ struct ArtworkWidgetView: View {
                     readableQuoteFallback(visibleQuote ?? "", size: candidate.fontSize)
                         .frame(width: candidate.width, alignment: .leading)
                 } else {
-                    quoteLabel(visibleQuote ?? "", size: candidate.fontSize)
+                    quoteLabel(visibleQuote ?? "", size: candidate.fontSize, width: candidate.width)
                         .frame(width: candidate.width, alignment: .leading)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -532,17 +542,52 @@ struct ArtworkWidgetView: View {
 
     private var visibleQuote: String? { display.showsQuote ? quote : nil }
 
-    @ViewBuilder private func quoteLabel(_ quote: String, size: CGFloat) -> some View {
+    @ViewBuilder private func quoteLabel(_ quote: String, size: CGFloat, width: CGFloat? = nil) -> some View {
         let ink = widgetArtworkColor(page.quoteColor)
         let halo = contrastingQuoteHalo(for: ink)
-        let label = artworkWidgetQuote(quote, size: size, locale: locale)
+        let compact = medium && size < 13
+        let label = Group {
+            if medium, let width {
+                mediumQuote(quote, size: size, width: width)
+            } else {
+                artworkWidgetQuote(quote, size: size, locale: locale)
+            }
+        }
             .foregroundStyle(ink)
-            .shadow(color: halo, radius: 0.7)
-            .shadow(color: halo.opacity(0.9), radius: max(1.3, size * 0.12))
-        if #available(iOS 26, *), small || medium {
+            .shadow(color: halo, radius: compact ? 0.4 : 0.7)
+            .shadow(color: halo.opacity(0.9), radius: compact ? 0.8 : max(1.3, size * 0.12))
+        if #available(iOS 26, *), small || compact {
             label.lineHeight(.exact(points: size * 1.15))
         } else {
             label
+        }
+    }
+
+    // WidgetKit can reflow a multiline Text after SwiftUI measured it in the extension.
+    // Keep the same native text rows in both passes, including the final punctuation.
+    private func mediumQuote(_ quote: String, size: CGFloat, width: CGFloat) -> some View {
+        let chinese = locale.calendarIsChinese
+        let font = CalendarTypography.font(chinese ? .chineseQuote : .englishQuote, size: size)
+        let face = chinese ? "SourceHanSerifSC-Bold" : "SourceSerif4Roman-ExtraLight"
+        let measurementFont = UIFont(name: face, size: size) ?? UIFont.systemFont(ofSize: size)
+        let text = NSAttributedString(string: quote, attributes: [.font: measurementFont])
+        let typesetter = CTTypesetterCreateWithAttributedString(text)
+        var lines: [String] = []
+        var start = 0
+        while start < text.length {
+            let count = CTTypesetterSuggestLineBreak(typesetter, start, width - size * (chinese ? 0.6 : 1))
+            let range = count > 0 ? NSRange(location: start, length: count)
+                : (quote as NSString).rangeOfComposedCharacterSequence(at: start)
+            lines.append((quote as NSString).substring(with: range).trimmingCharacters(in: .whitespacesAndNewlines))
+            start = NSMaxRange(range)
+        }
+        return VStack(alignment: .leading, spacing: 0) {
+            ForEach(lines.indices, id: \.self) { index in
+                Text(verbatim: lines[index])
+                    .font(font)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
         }
     }
 

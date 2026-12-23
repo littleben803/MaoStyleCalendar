@@ -433,9 +433,10 @@ private struct OnboardingEntrance: ViewModifier {
 }
 
 private struct OnboardingFullAccessPage: View {
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @EnvironmentObject private var settings: AppSettingsLibrary
     @ScaledMetric(relativeTo: .largeTitle) private var headingSize: CGFloat = 30
-    @ScaledMetric(relativeTo: .body) private var benefitSize: CGFloat = 15
+    @ScaledMetric(relativeTo: .body) private var benefitSize: CGFloat = 22
     @State private var feedback: FullAccessResult?
     @State private var operation: Task<Void, Never>?
     let onFinished: () -> Void
@@ -443,15 +444,15 @@ private struct OnboardingFullAccessPage: View {
     private var canLeave: Bool { !settings.isStoreOperationInProgress || settings.isRestoringFullAccess }
 
     var body: some View {
-        VStack(spacing: 0) {
-            ScrollView { content }
-                .frame(maxHeight: .infinity)
+        let layout = verticalSizeClass == .compact
+            ? AnyLayout(HStackLayout(spacing: 0))
+            : AnyLayout(VStackLayout(spacing: 0))
+        layout {
+            content
             purchaseArea
                 .fixedSize(horizontal: false, vertical: true)
-                .layoutPriority(1)
+                .layoutPriority(verticalSizeClass == .compact ? 0 : 1)
         }
-        .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
-        .scrollIndicators(.hidden)
         .task { await settings.loadFullAccessProduct() }
         .onChange(of: settings.hasFullAccess) { _, owns in
             if owns { onFinished() }
@@ -466,25 +467,44 @@ private struct OnboardingFullAccessPage: View {
     }
 
     private var content: some View {
-        VStack(spacing: 12) {
-            introductionHeader
-            benefits
+        // Fit the benefits in the space left by the localized purchase controls.
+        ViewThatFits(in: .vertical) {
+            introduction(size: 22, spacing: 20)
+            introduction(size: 21, spacing: 14)
+            introduction(size: 20, spacing: 10)
+            introduction(size: 19, spacing: 8, compact: true)
+            introduction(size: 18, spacing: 5, compact: true)
+            introduction(size: 16, spacing: 3, compact: true)
         }
-        .padding(.horizontal, 30)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    @ViewBuilder private var introductionHeader: some View {
-        Image("CalendarIcon-calendar-Candidate")
-            .renderingMode(.template).resizable().scaledToFit()
-            .foregroundStyle(CalendarPalette.vermilion)
-            .frame(width: 26, height: 26)
-            .accessibilityHidden(true)
-        VStack(spacing: 2) {
+    private func introduction(size: CGFloat, spacing: CGFloat, compact: Bool = false) -> some View {
+        VStack(spacing: compact ? 6 : 10) {
+            introductionHeader(compact: compact)
+            benefits(size: min(size + 2, benefitSize * size / 22), spacing: spacing)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder private func introductionHeader(compact: Bool) -> some View {
+        if !compact {
+            Image("CalendarIcon-calendar-Candidate")
+                .renderingMode(.template).resizable().scaledToFit()
+                .foregroundStyle(CalendarPalette.vermilion)
+                .frame(width: 26, height: 26)
+                .accessibilityHidden(true)
+        }
+        let layout = compact ? AnyLayout(HStackLayout(spacing: isChinese ? 0 : 5))
+                             : AnyLayout(VStackLayout(spacing: 2))
+        layout {
             Text(settings.text("解锁", "Unlock")).foregroundStyle(CalendarPalette.ink)
             Text(settings.text("完整日历", "Your full calendar")).foregroundStyle(CalendarPalette.vermilion)
         }
-        .font(CalendarTypography.font(isChinese ? .chineseTitle : .englishTitle, size: headingSize * (isChinese ? 1 : 0.8)))
+        .font(CalendarTypography.font(isChinese ? .chineseTitle : .englishTitle, size: min(headingSize, compact ? 24 : 32) * (isChinese ? 1 : 0.8)))
+        .lineLimit(1)
+        .minimumScaleFactor(0.75)
         .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityAddTraits(.isHeader)
@@ -496,20 +516,21 @@ private struct OnboardingFullAccessPage: View {
     }
 
 
-    private var benefits: some View {
-        VStack(alignment: .leading, spacing: 10) {
+    private func benefits(size: CGFloat, spacing: CGFloat) -> some View {
+        let iconSize = size + 10
+        return VStack(alignment: .leading, spacing: spacing) {
             ForEach(Array(FullAccessBenefit.all.enumerated()), id: \.element.id) { index, item in
-                HStack(spacing: 14) {
+                HStack(spacing: 12) {
                     Image("CalendarIcon-\(item.icon)-Candidate")
                         .renderingMode(.template).resizable().scaledToFit()
-                        .frame(width: 25, height: 25)
+                        .frame(width: iconSize, height: iconSize)
                         .foregroundStyle(CalendarPalette.vermilion)
                         .accessibilityHidden(true)
                     Text(settings.text(item.chinese, item.english))
-                        .font(CalendarTypography.font(isChinese ? .chineseTitle : .englishQuote, size: benefitSize))
+                        .font(CalendarTypography.font(isChinese ? .chineseTitle : .englishQuote, size: size * (isChinese ? 1 : 0.9)))
                         .foregroundStyle(CalendarPalette.ink)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                 }
                 .modifier(OnboardingEntrance(delay: 0.08 * Double(index)))
             }
@@ -554,7 +575,7 @@ private struct OnboardingFullAccessPage: View {
             .font(CalendarTypography.font(isChinese ? .chineseBody : .englishQuote, size: 12))
             .foregroundStyle(CalendarPalette.secondaryInk)
         }
-        .padding(.horizontal, 24)
+        .padding(.horizontal, verticalSizeClass == .compact ? 8 : 24)
         .padding(.top, 12)
         .padding(.bottom, 8)
         .background { OnboardingPaper() }

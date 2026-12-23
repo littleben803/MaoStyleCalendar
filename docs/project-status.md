@@ -1,5 +1,9 @@
 # 项目状态
 
+2026-12-15 iOS 图片资源减量，真机视觉待用户验收。为减少包体，调整 11 月 19 日引导图编码方案。历史 PNG 备份路径当前不可用，12 张中英文引导图从已有 HEIC best 按原尺寸用 sips 质量 90 有损重编码，保留透明通道，合计从 15,912,083 降至 4,320,561 字节。清单保留 PNG 校验值，补记上版 HEIC 校验值。移除已无引用的 BrandOpeningCard 图片集，系统启动屏继续用四张本地化 JPEG，经 jpegtran 优化后逐张核对解码像素与 ICC 一致。原件及校验清单备份于 `~/.cache/MaoStyleCalendar/image-size-20261215/`。每日插画、代码及工程配置保持原样。
+
+iOS 模拟器 Debug 和设备 Release 无签名构建通过。相同口径 Release .app 从 89,940,019 降至 76,672,926 字节，减少 12.65 MiB（14.75%），不代表 App Store 下载体积。assetutil 确认旧卡片已移除。包校验在内存中排除 Finder 的 .DS_Store 后通过，未改校验脚本。构建仍提示 Widget 1.0.2 与主 App 1.0.5 版本不一致，未调整版本。
+
 2026-11-26 桌面 Widget 插画颜色与今日卡片一致：用户对照 11 月 25 日桌面大 Widget 和 App 今日卡片，指出前者整体发浅。两处使用同一插画资源；原因是 `ArtworkWidgetView` 在显示语录时给整张插画施加 0.78 不透明度，露出下方米白纸色。移除全图淡化，保留现有语录留白选位与文字光晕，不改图片、日期、语录或 Widget 裁切规则。iOS 模拟器无签名 Debug 构建通过；现有 Widget QA 生成 280 份布局渲染，抽查大卡文字可读；同一样张有语录/无语录时插画区域像素完全一致。未修改 Mac Widget、资源、工程、签名或购买逻辑。
 
 2026-11-20 App/Widget 版本对齐：用户要求修复 iOS 构建的扩展版本不一致警告。核对四个 target 后，以原 iOS 主 App `1.0.1 (1)` 为准，把 iOS Widget、macOS App 和 macOS Widget 的 Debug/Release `MARKETING_VERSION` 从 `1.0.0` 调为 `1.0.1`；`CURRENT_PROJECT_VERSION` 均保留 `1`。iOS 设备 Release/模拟器 Debug 与 macOS Debug 无签名构建通过，iOS Release/macOS Debug 产物内四个主 App/Widget 的 Info.plist 均读回 `1.0.1 (1)`，先前扩展版本不一致警告消失。仅修改 Xcode 工程版本号与本文；未修改 Bundle ID、Team、签名、Info.plist 内容或功能代码。

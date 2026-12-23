@@ -22,10 +22,11 @@
         822,
         1913
       ],
-      "sha256": "1cc8fe7e941ddc638a54ad15bbb4040801aa974ce44935ffc5c7081ffb6f6635",
+      "sha256": "7c578bb302e6fd30ad6b4219bf3ddc1f2de810c018ac4ae8ff8a2e36822dbdbd",
       "sourcePngSha256": "a059483f3db26baaff45f7bd8dc2ce6517d537fb55b37a3afce44c1004b78dd9",
-      "format": "HEIC, sips formatOptions best",
-      "status": "candidate_content_release_bundled_by_user_authorization"
+      "format": "HEIC, sips formatOptions 90",
+      "status": "candidate_content_release_bundled_by_user_authorization",
+      "sourceHeicSha256": "1cc8fe7e941ddc638a54ad15bbb4040801aa974ce44935ffc5c7081ffb6f6635"
     },
     {
       "file": "widget-cards-zh.heic",
@@ -33,10 +34,11 @@
         1024,
         1536
       ],
-      "sha256": "0e18ba6f9f8d8518dad79ebf5b4ad385a8682a93e9db3436985d82eb7ced8eac",
+      "sha256": "e032f1d8f5fccdd9e4bd2c9c99e75f27dc1c6204d90d5232ba160bbccd4b1291",
       "sourcePngSha256": "dd3601166454317d5377aea470efe799eb2baa6dbc99b1ba8152abcaf5e0dd4c",
-      "format": "HEIC, sips formatOptions best",
-      "status": "candidate_content_release_bundled_by_user_authorization"
+      "format": "HEIC, sips formatOptions 90",
+      "status": "candidate_content_release_bundled_by_user_authorization",
+      "sourceHeicSha256": "0e18ba6f9f8d8518dad79ebf5b4ad385a8682a93e9db3436985d82eb7ced8eac"
     },
     {
       "file": "today-front-zh.heic",
@@ -44,10 +46,11 @@
         1105,
         1423
       ],
-      "sha256": "05803687e4290faafab20f50a7e027c80d243ac5ae6fd66172486033c37d6dd7",
+      "sha256": "67d41c157132f132f7baf764e43f95a1e134f0168c692bea5e709356b919d30b",
       "sourcePngSha256": "93c1442518a91b30ade2e7b3bfe47681b506aa81173376f7b67f90f6f1cd6124",
-      "format": "HEIC, sips formatOptions best",
-      "status": "candidate_content_release_bundled_by_user_authorization"
+      "format": "HEIC, sips formatOptions 90",
+      "status": "candidate_content_release_bundled_by_user_authorization",
+      "sourceHeicSha256": "05803687e4290faafab20f50a7e027c80d243ac5ae6fd66172486033c37d6dd7"
     },
     {
       "file": "today-detail-zh.heic",
@@ -55,10 +58,11 @@
         1024,
         1536
       ],
-      "sha256": "801ffc7c018838621febb8aef958e2a2abd20ff98061ae8547e361c86d9ac4e6",
+      "sha256": "34ac21d2d078227cf995b9d30a0e09784aef6bdf0f30a7101fe19703c8d9f2d3",
       "sourcePngSha256": "734c2382dd50e5dd8f90ba250c730f0c44abea54cb80f402ab0058b493596394",
-      "format": "HEIC, sips formatOptions best",
-      "status": "candidate_content_release_bundled_by_user_authorization"
+      "format": "HEIC, sips formatOptions 90",
+      "status": "candidate_content_release_bundled_by_user_authorization",
+      "sourceHeicSha256": "801ffc7c018838621febb8aef958e2a2abd20ff98061ae8547e361c86d9ac4e6"
     },
     {
       "file": "wallpaper-lock-zh.heic",
@@ -66,10 +70,11 @@
         852,
         1846
       ],
-      "sha256": "50945508386a5c047f2ffa344cbd16db1d91e3b6b2f9e51222d62603201ec818",
+      "sha256": "d228e85c2de805a06568d357aee49405b13935b7ad80f8431ae7250f91b8f97a",
       "sourcePngSha256": "78a16a8684663e73dfc8f20c3fcee89db164677e8d1086cc5678a79cb6c34f56",
-      "format": "HEIC, sips formatOptions best",
-      "status": "candidate_content_release_bundled_by_user_authorization"
+      "format": "HEIC, sips formatOptions 90",
+      "status": "candidate_content_release_bundled_by_user_authorization",
+      "sourceHeicSha256": "50945508386a5c047f2ffa344cbd16db1d91e3b6b2f9e51222d62603201ec818"
     },
     {
       "file": "wallpaper-home-zh.heic",
@@ -77,10 +82,11 @@
         958,
         1642
       ],
-      "sha256": "1315ad590e60f2a4a38d88fdadbee465273832c1f40c12b975023cfbab41c6a6",
+      "sha256": "13f0dab9b85e26127f2dc5bee0af554848cfd8437ee8f06936ad1d6b3835dc0d",
       "sourcePngSha256": "0e1e9e16820d2e76f9f783ace78697844055eb4c3000c85257f23eed18998668",
-      "format": "HEIC, sips formatOptions best",
-      "status": "candidate_content_release_bundled_by_user_authorization"
+      "format": "HEIC, sips formatOptions 90",
+      "status": "candidate_content_release_bundled_by_user_authorization",
+      "sourceHeicSha256": "1315ad590e60f2a4a38d88fdadbee465273832c1f40c12b975023cfbab41c6a6"
     },
     {
       "file": "widget-phone-en.heic",
@@ -88,10 +94,11 @@
         822,
         1913
       ],
-      "sha256": "0f80979b812f6dd743786af084207d8ef8c6b260692da916bb585f064a58d86b",
+      "sha256": "b80a7aa1fc30bcb2eb2ec4d5aaa8c46525bcf3cc12654787ae0032ed8f56acd1",
       "sourcePngSha256": "a1e84498b31c15941c7173de2ed6b9ff5084cdc9c71510ff9ea6c022aaa82158",
-      "format": "HEIC, sips formatOptions best",
-      "status": "candidate_content_release_bundled_by_user_authorization"
+      "format": "HEIC, sips formatOptions 90",
+      "status": "candidate_content_release_bundled_by_user_authorization",
+      "sourceHeicSha256": "0f80979b812f6dd743786af084207d8ef8c6b260692da916bb585f064a58d86b"
     },
     {
       "file": "widget-cards-en.heic",
@@ -99,10 +106,11 @@
         1024,
         1536
       ],
-      "sha256": "4d0854bad3f067e845bfcf032e6b1ef0983241ae4b1ec00bc110c8dad30a3935",
+      "sha256": "89d758aa6fa431991360a693afce4ce5bd2741dc1393c07f5bee3e2a0f946515",
       "sourcePngSha256": "ab696ba80a93f0cd95d2b9d3995fedc1636284fcdf2bce3ce617f0f549ca4910",
-      "format": "HEIC, sips formatOptions best",
-      "status": "candidate_content_release_bundled_by_user_authorization"
+      "format": "HEIC, sips formatOptions 90",
+      "status": "candidate_content_release_bundled_by_user_authorization",
+      "sourceHeicSha256": "4d0854bad3f067e845bfcf032e6b1ef0983241ae4b1ec00bc110c8dad30a3935"
     },
     {
       "file": "today-front-en.heic",
@@ -110,10 +118,11 @@
         1105,
         1423
       ],
-      "sha256": "baf3300e3f78d7eb1a48a722f98772fee3f97b036cdae5ca50389807f0f9aa58",
+      "sha256": "c36e7e0a57b04e6ee1792b20e7711062a7abd0c8d689aeb04b3ef5c9ffc19e44",
       "sourcePngSha256": "cd4599f27bdaa898d1f88be5ceb4d6903b8e7d1825ae14fbfa6a64eb9e35131e",
-      "format": "HEIC, sips formatOptions best",
-      "status": "candidate_content_release_bundled_by_user_authorization"
+      "format": "HEIC, sips formatOptions 90",
+      "status": "candidate_content_release_bundled_by_user_authorization",
+      "sourceHeicSha256": "baf3300e3f78d7eb1a48a722f98772fee3f97b036cdae5ca50389807f0f9aa58"
     },
     {
       "file": "today-detail-en.heic",
@@ -121,10 +130,11 @@
         1024,
         1536
       ],
-      "sha256": "700d36c27f465e201d166f5c17ba66971edada20ccb38a076410400329acdb34",
+      "sha256": "e4bc7e7068793785be8035de773ec2d87ee92fd3e060dee7b1097badadb1e4a2",
       "sourcePngSha256": "6000a788f73231640d7f190dbd310e1322f00740e861989f4309a573ad1f97e3",
-      "format": "HEIC, sips formatOptions best",
-      "status": "candidate_content_release_bundled_by_user_authorization"
+      "format": "HEIC, sips formatOptions 90",
+      "status": "candidate_content_release_bundled_by_user_authorization",
+      "sourceHeicSha256": "700d36c27f465e201d166f5c17ba66971edada20ccb38a076410400329acdb34"
     },
     {
       "file": "wallpaper-lock-en.heic",
@@ -132,10 +142,11 @@
         852,
         1846
       ],
-      "sha256": "c0c482cd9a8696d257fd46c85d30a11c123b0ede4bf1440090f6b1dde7a12564",
+      "sha256": "2fab9b078deb77c1aba021bfc9debdcf2c4b745ca83eb451767c3d141a21f0a1",
       "sourcePngSha256": "c58909f8f22fc364c3cf85a4d2dea65904c39048a78c78da670215a8914bacc3",
-      "format": "HEIC, sips formatOptions best",
-      "status": "candidate_content_release_bundled_by_user_authorization"
+      "format": "HEIC, sips formatOptions 90",
+      "status": "candidate_content_release_bundled_by_user_authorization",
+      "sourceHeicSha256": "c0c482cd9a8696d257fd46c85d30a11c123b0ede4bf1440090f6b1dde7a12564"
     },
     {
       "file": "wallpaper-home-en.heic",
@@ -143,18 +154,20 @@
         958,
         1642
       ],
-      "sha256": "0287521e4312cd3497eba9afb5892f7ea99164c75a764ed27f5717b6a42d1e6d",
+      "sha256": "2ffcc1e9cfeb1fc47a06c1455809f87d5d4e1fada5b96587af701916446f9ca7",
       "sourcePngSha256": "5d12f17b7cecb82a74fa0c13921211494a4c0b1cefc819bcb396a65be9a0ca3d",
-      "format": "HEIC, sips formatOptions best",
-      "status": "candidate_content_release_bundled_by_user_authorization"
+      "format": "HEIC, sips formatOptions 90",
+      "status": "candidate_content_release_bundled_by_user_authorization",
+      "sourceHeicSha256": "0287521e4312cd3497eba9afb5892f7ea99164c75a764ed27f5717b6a42d1e6d"
     }
   ],
   "detailRevision": "2026-11-12 normal full-width detail page; enlarged behind calendar with more bottom exposure; native layered shadows and tap-to-front transitions",
   "compression": {
     "tool": "macOS sips",
     "format": "HEIC",
-    "formatOptions": "best",
-    "date": "2026-11-19",
-    "originalPngBackup": "outside repository; not a bundled resource"
+    "formatOptions": "90",
+    "date": "2026-12-15",
+    "originalPngBackup": "outside repository; not a bundled resource",
+    "source": "2026-11-19 HEIC best, backed up outside repository"
   }
 }
