@@ -1,0 +1,22 @@
+{
+  "date": "2026-12-24",
+  "device": "DUO",
+  "locale": "zh-Hans",
+  "status": "archived_pending_visual_review",
+  "uploaded": false,
+  "assets": "Promotional illustrations",
+  "files": [
+    {
+      "file": "05-topics-zh.png",
+      "size": [
+        2007,
+        2853
+      ],
+      "mode": "RGB",
+      "alpha": false,
+      "sha256": "2f01b764c788ab24d8d971eed71629dffd630044805567bd1bd9859b6f2be3e1",
+      "source": "../../source/20261224-topics/zh-Hans/layout.html",
+      "quote": "pack-0204"
+    }
+  ]
+}

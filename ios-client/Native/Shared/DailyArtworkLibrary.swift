@@ -68,6 +68,12 @@ private struct ArtworkEnglishAtlas: Decodable {
     let records: [String: ArtworkEnglishRecord]
 }
 
+private struct ArtworkTopicAtlas: Decodable {
+    let version: Int
+    let topics: [QuoteTopic]
+    let records: [String: [QuoteTopic]]
+}
+
 struct ArtworkPage: Decodable, Identifiable, Sendable {
     let id: String
     let contentPackID: String
@@ -97,13 +103,13 @@ struct ArtworkPage: Decodable, Identifiable, Sendable {
     var quote: String { segments.joined().replacingOccurrences(of: "　", with: "") }
     var english: ArtworkEnglishRecord? { DailyArtworkCatalog.englishEditorial[id] }
     func localizedQuote(locale: Locale) -> String {
-        locale.calendarIsChinese ? quote : english?.quote ?? "English translation unavailable"
+        locale.calendarIsChinese ? locale.calendarChinese(quote) : english?.quote ?? "English translation unavailable"
     }
     func localizedAccessibleQuote(locale: Locale) -> String {
         localizedQuote(locale: locale)
     }
     func localizedTitle(locale: Locale) -> String {
-        locale.calendarIsChinese ? title : english?.title ?? id
+        locale.calendarIsChinese ? locale.calendarChinese(title) : english?.title ?? id
     }
     var widgetComposition: ArtworkWidgetComposition? {
         guard let composition = DailyArtworkCatalog.widgetCompositions[filename],
@@ -186,6 +192,119 @@ enum DailyArtworkCatalog {
         }
         return atlas.records
     }()
+
+    static let topicRecords: [String: [QuoteTopic]] = {
+        guard let url = directory?.appendingPathComponent("topic-index.json"),
+              let data = try? Data(contentsOf: url),
+              let atlas = try? JSONDecoder().decode(ArtworkTopicAtlas.self, from: data),
+              atlas.version == 1 else {
+            return [:]
+        }
+        return atlas.records
+    }()
+
+    private static let pagesByTopic: [QuoteTopic: [ArtworkPage]] = {
+        var grouped: [QuoteTopic: [ArtworkPage]] = [:]
+        for topic in QuoteTopic.allCases {
+            grouped[topic] = []
+        }
+        for page in pages {
+            let assigned = topicRecords[page.id] ?? [.contradiction]
+            for topic in assigned {
+                grouped[topic, default: []].append(page)
+            }
+        }
+        return grouped
+    }()
+
+    private struct SearchCorpus {
+        let quoteLower: String
+        let titleLower: String
+        let fullLower: String
+    }
+
+    private static let searchIndex: [String: SearchCorpus] = {
+        var result: [String: SearchCorpus] = [:]
+        result.reserveCapacity(pages.count)
+        for page in pages {
+            let zhDetails = editorialDetails[page.id]?.sections.map(\.body).joined(separator: "\n") ?? ""
+            let en = englishEditorial[page.id]
+            let enDetails = en?.sections.map(\.body).joined(separator: "\n") ?? ""
+            let topicsText = (topicRecords[page.id] ?? []).map {
+                "\($0.title(locale: Locale(identifier: "zh-Hans"))) \($0.title(locale: Locale(identifier: "en")))"
+            }.joined(separator: " ")
+            let quoteCombined = "\(page.quote) \(en?.quote ?? "")".lowercased()
+            let titleCombined = "\(page.title) \(en?.title ?? "") \(topicsText)".lowercased()
+            let fullCombined = "\(quoteCombined)\n\(titleCombined)\n\(zhDetails)\n\(enDetails)".lowercased()
+            result[page.id] = SearchCorpus(quoteLower: quoteCombined, titleLower: titleCombined, fullLower: fullCombined)
+        }
+        return result
+    }()
+
+    static func topics(for contentID: String) -> [QuoteTopic] {
+        topicRecords[contentID] ?? []
+    }
+
+    static func pages(in topic: QuoteTopic) -> [ArtworkPage] {
+        pagesByTopic[topic] ?? []
+    }
+
+    static func briefSource(for contentID: String, locale: Locale) -> String? {
+        if locale.calendarIsChinese {
+            guard let body = editorialDetails[contentID]?.sections.first(where: { $0.kind == .originalContext })?.body else {
+                return nil
+            }
+            for rawLine in body.split(separator: "\n") {
+                let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
+                if line.hasPrefix("出自：") {
+                    let trimmed = String(line.dropFirst("出自：".count))
+                    return locale.calendarChinese(trimmed)
+                }
+            }
+            return nil
+        } else {
+            guard let body = englishEditorial[contentID]?.sections.first(where: { $0.kind == .originalContext })?.body else {
+                return nil
+            }
+            for rawLine in body.split(separator: "\n") {
+                let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
+                if line.hasPrefix("Source:") {
+                    return String(line.dropFirst("Source:".count)).trimmingCharacters(in: .whitespaces)
+                }
+            }
+            return nil
+        }
+    }
+
+    static func search(_ rawQuery: String) -> [ArtworkPage] {
+        let trimmed = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return [] }
+        let normalizedRaw = trimmed.lowercased()
+        let normalizedSimplified = trimmed.calendarSimplifiedChinese.lowercased()
+        let terms = normalizedSimplified.split(whereSeparator: \.isWhitespace).map(String.init)
+        let rawTerms = normalizedRaw.split(whereSeparator: \.isWhitespace).map(String.init)
+
+        var scored: [(page: ArtworkPage, score: Int)] = []
+        for page in pages {
+            guard let corpus = searchIndex[page.id] else { continue }
+            let matchesAll = zip(terms, rawTerms).allSatisfy { simp, raw in
+                corpus.fullLower.contains(simp) || corpus.fullLower.contains(raw)
+            }
+            guard matchesAll else { continue }
+            var score = 1
+            if corpus.quoteLower.contains(normalizedSimplified) || corpus.quoteLower.contains(normalizedRaw) {
+                score += 10
+            }
+            if corpus.titleLower.contains(normalizedSimplified) || corpus.titleLower.contains(normalizedRaw) {
+                score += 5
+            }
+            scored.append((page, score))
+        }
+        return scored.sorted { lhs, rhs in
+            if lhs.score != rhs.score { return lhs.score > rhs.score }
+            return lhs.page.id < rhs.page.id
+        }.map(\.page)
+    }
 
     static func page(contentID: String) -> ArtworkPage? {
         pagesByID[contentID]

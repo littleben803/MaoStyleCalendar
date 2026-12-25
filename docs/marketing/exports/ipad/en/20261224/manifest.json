@@ -1,0 +1,22 @@
+{
+  "date": "2026-12-24",
+  "device": "ipad",
+  "locale": "en",
+  "status": "archived_pending_visual_review",
+  "uploaded": false,
+  "assets": "Promotional illustrations",
+  "files": [
+    {
+      "file": "05-topics-en.png",
+      "size": [
+        2064,
+        2752
+      ],
+      "mode": "RGB",
+      "alpha": false,
+      "sha256": "99bc13376f08e872a969dc4b52f97a3a94c0b1d358d6711ba7d857a6e291bf88",
+      "source": "../../source/20261224-topics/en/layout.html",
+      "quote": "pack-0204"
+    }
+  ]
+}

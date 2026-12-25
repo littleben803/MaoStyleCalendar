@@ -42,16 +42,19 @@
 		00000000000000000000006C /* ../docs/design/handoff/v2/licenses/LibreBodoni-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000011 /* ../docs/design/handoff/v2/licenses/LibreBodoni-OFL.txt */; };
 		00000000000000000000006D /* CalendarCore in Frameworks */ = {isa = PBXBuildFile; productRef = 000000000000000000000062 /* CalendarCore */; };
 		000000000000000000000075 /* Native/App/RootTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000071 /* Native/App/RootTabView.swift */; };
+		CDB2000000000000000000B2 /* Native/App/TopicsAndSavedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDB2000000000000000000B1 /* Native/App/TopicsAndSavedView.swift */; };
 		000000000000000000000076 /* Native/App/TodayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000072 /* Native/App/TodayView.swift */; };
 		000000000000000000000077 /* ../docs/design/handoff/v2/resources/DecorCandidates.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000073 /* ../docs/design/handoff/v2/resources/DecorCandidates.xcassets */; };
 		000000000000000000000078 /* ../docs/design/handoff/v2/resources/IconCandidates.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000074 /* ../docs/design/handoff/v2/resources/IconCandidates.xcassets */; };
 		000000000000000000000079 /* Native/App/RootTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000071 /* Native/App/RootTabView.swift */; };
+		CDB2000000000000000000B3 /* Native/App/TopicsAndSavedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDB2000000000000000000B1 /* Native/App/TopicsAndSavedView.swift */; };
 		00000000000000000000007A /* Native/App/TodayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000072 /* Native/App/TodayView.swift */; };
 		00000000000000000000007B /* ../docs/design/handoff/v2/resources/DecorCandidates.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000073 /* ../docs/design/handoff/v2/resources/DecorCandidates.xcassets */; };
 		00000000000000000000007C /* ../docs/design/handoff/v2/resources/IconCandidates.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000074 /* ../docs/design/handoff/v2/resources/IconCandidates.xcassets */; };
 		000000000000000000000082 /* Native/App/AppSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000081 /* Native/App/AppSettingsView.swift */; };
 		000000000000000000000083 /* Native/App/AppSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000081 /* Native/App/AppSettingsView.swift */; };
 		000000000000000000000085 /* Native/App/iOSShareAndWallpaperExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000084 /* Native/App/iOSShareAndWallpaperExport.swift */; };
+		CDB3000000000000000000B2 /* Native/App/DailyShareCardStudioSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDB3000000000000000000B1 /* Native/App/DailyShareCardStudioSheet.swift */; };
 		000000000000000000000091 /* Native/Resources/Legal in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000090 /* Native/Resources/Legal */; };
 		000000000000000000000092 /* Native/Resources/Legal in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000090 /* Native/Resources/Legal */; };
 		000000000000000000000098 /* Native/Resources/DailyArtwork in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000097 /* Native/Resources/DailyArtwork */; };
@@ -138,12 +141,14 @@
 		000000000000000000000019 /* MaoStyleCalendar.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MaoStyleCalendar.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		00000000000000000000001B /* CalendarWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = CalendarWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		000000000000000000000071 /* Native/App/RootTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Native/App/RootTabView.swift; sourceTree = SOURCE_ROOT; };
+		CDB2000000000000000000B1 /* Native/App/TopicsAndSavedView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Native/App/TopicsAndSavedView.swift; sourceTree = SOURCE_ROOT; };
 		000000000000000000000072 /* Native/App/TodayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Native/App/TodayView.swift; sourceTree = SOURCE_ROOT; };
 		000000000000000000000073 /* ../docs/design/handoff/v2/resources/DecorCandidates.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = ../docs/design/handoff/v2/resources/DecorCandidates.xcassets; sourceTree = SOURCE_ROOT; };
 		000000000000000000000074 /* ../docs/design/handoff/v2/resources/IconCandidates.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = ../docs/design/handoff/v2/resources/IconCandidates.xcassets; sourceTree = SOURCE_ROOT; };
 		000000000000000000000080 /* Native/Configuration/Shared.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Native/Configuration/Shared.entitlements; sourceTree = SOURCE_ROOT; };
 		000000000000000000000081 /* Native/App/AppSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Native/App/AppSettingsView.swift; sourceTree = SOURCE_ROOT; };
 		000000000000000000000084 /* Native/App/iOSShareAndWallpaperExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Native/App/iOSShareAndWallpaperExport.swift; sourceTree = SOURCE_ROOT; };
+		CDB3000000000000000000B1 /* Native/App/DailyShareCardStudioSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Native/App/DailyShareCardStudioSheet.swift; sourceTree = SOURCE_ROOT; };
 		000000000000000000000090 /* Native/Resources/Legal */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Native/Resources/Legal; sourceTree = SOURCE_ROOT; };
 		000000000000000000000097 /* Native/Resources/DailyArtwork */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Native/Resources/DailyArtwork; sourceTree = SOURCE_ROOT; };
 		000000000000000000000099 /* Native/App/ArtworkPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Native/App/ArtworkPage.swift; sourceTree = SOURCE_ROOT; };
@@ -156,13 +161,16 @@
 		0000000000000000000000AA /* Native/Resources/Brand.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Native/Resources/Brand.xcassets; sourceTree = SOURCE_ROOT; };
 		0000000000000000000000AC /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = Native/Resources/en.lproj/InfoPlist.strings; sourceTree = SOURCE_ROOT; };
 		0000000000000000000000AD /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "Native/Resources/zh-Hans.lproj/InfoPlist.strings"; sourceTree = SOURCE_ROOT; };
+		0000000000000000000000B0 /* zh-Hant */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hant"; path = "Native/Resources/zh-Hant.lproj/InfoPlist.strings"; sourceTree = SOURCE_ROOT; };
 		0000000000000000000000B2 /* Native/App/OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Native/App/OnboardingView.swift; sourceTree = SOURCE_ROOT; };
 		0000000000000000000000B5 /* Native/Resources/OnboardingPreview */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Native/Resources/OnboardingPreview; sourceTree = SOURCE_ROOT; };
 		CDA000000000000000000001 /* Native/Resources/BrandLaunch.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = Native/Resources/BrandLaunch.storyboard; sourceTree = SOURCE_ROOT; };
 		CDB0000000000000000000AC /* en */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; name = en; path = Native/Resources/en.lproj/LaunchPortrait.jpg; sourceTree = SOURCE_ROOT; };
 		CDB0000000000000000000AD /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; name = "zh-Hans"; path = "Native/Resources/zh-Hans.lproj/LaunchPortrait.jpg"; sourceTree = SOURCE_ROOT; };
+		CDB0000000000000000000B0 /* zh-Hant */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; name = "zh-Hant"; path = "Native/Resources/zh-Hant.lproj/LaunchPortrait.jpg"; sourceTree = SOURCE_ROOT; };
 		CDB1000000000000000000AC /* en */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; name = en; path = Native/Resources/en.lproj/LaunchWide.jpg; sourceTree = SOURCE_ROOT; };
 		CDB1000000000000000000AD /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; name = "zh-Hans"; path = "Native/Resources/zh-Hans.lproj/LaunchWide.jpg"; sourceTree = SOURCE_ROOT; };
+		CDB1000000000000000000B0 /* zh-Hant */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; name = "zh-Hant"; path = "Native/Resources/zh-Hant.lproj/LaunchWide.jpg"; sourceTree = SOURCE_ROOT; };
 		F1A000000000000000000001 /* Native/App/AppAnalytics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Native/App/AppAnalytics.swift; sourceTree = SOURCE_ROOT; };
 		F1A000000000000000000004 /* Native/Configuration/GoogleService-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Native/Configuration/GoogleService-Info.plist"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
@@ -247,9 +255,11 @@
 				000000000000000000000006 /* Native/App/MaoStyleCalendarApp.swift */,
 				000000000000000000000007 /* Native/App/StartupView.swift */,
 				000000000000000000000071 /* Native/App/RootTabView.swift */,
+				CDB2000000000000000000B1 /* Native/App/TopicsAndSavedView.swift */,
 				000000000000000000000072 /* Native/App/TodayView.swift */,
 				000000000000000000000081 /* Native/App/AppSettingsView.swift */,
 				000000000000000000000084 /* Native/App/iOSShareAndWallpaperExport.swift */,
+				CDB3000000000000000000B1 /* Native/App/DailyShareCardStudioSheet.swift */,
 				000000000000000000000008 /* Native/Shared/CalendarTypography.swift */,
 				000000000000000000000009 /* Native/Widget/CalendarWidgets.swift */,
 				000000000000000000000073 /* ../docs/design/handoff/v2/resources/DecorCandidates.xcassets */,
@@ -370,6 +380,7 @@
 			knownRegions = (
 				en,
 				"zh-Hans",
+				"zh-Hant",
 				Base,
 			);
 			mainGroup = 000000000000000000000002;
@@ -463,9 +474,11 @@
 				000000000000000000000024 /* Native/App/StartupView.swift in Sources */,
 				000000000000000000000025 /* Native/Shared/CalendarTypography.swift in Sources */,
 				000000000000000000000075 /* Native/App/RootTabView.swift in Sources */,
+				CDB2000000000000000000B2 /* Native/App/TopicsAndSavedView.swift in Sources */,
 				000000000000000000000076 /* Native/App/TodayView.swift in Sources */,
 				000000000000000000000082 /* Native/App/AppSettingsView.swift in Sources */,
 				000000000000000000000085 /* Native/App/iOSShareAndWallpaperExport.swift in Sources */,
+				CDB3000000000000000000B2 /* Native/App/DailyShareCardStudioSheet.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -490,6 +503,7 @@
 				00000000000000000000004D /* Native/App/StartupView.swift in Sources */,
 				00000000000000000000004E /* Native/Shared/CalendarTypography.swift in Sources */,
 				000000000000000000000079 /* Native/App/RootTabView.swift in Sources */,
+				CDB2000000000000000000B3 /* Native/App/TopicsAndSavedView.swift in Sources */,
 				00000000000000000000007A /* Native/App/TodayView.swift in Sources */,
 				000000000000000000000083 /* Native/App/AppSettingsView.swift in Sources */,
 			);
@@ -525,6 +539,7 @@
 			children = (
 				0000000000000000000000AC /* en */,
 				0000000000000000000000AD /* zh-Hans */,
+				0000000000000000000000B0 /* zh-Hant */,
 			);
 			name = InfoPlist.strings;
 			sourceTree = "<group>";
@@ -534,6 +549,7 @@
 			children = (
 				CDB0000000000000000000AC /* en */,
 				CDB0000000000000000000AD /* zh-Hans */,
+				CDB0000000000000000000B0 /* zh-Hant */,
 			);
 			name = LaunchPortrait.jpg;
 			sourceTree = "<group>";
@@ -543,6 +559,7 @@
 			children = (
 				CDB1000000000000000000AC /* en */,
 				CDB1000000000000000000AD /* zh-Hans */,
+				CDB1000000000000000000B0 /* zh-Hant */,
 			);
 			name = LaunchWide.jpg;
 			sourceTree = "<group>";
@@ -581,6 +598,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIconChinese;
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_ENTITLEMENTS = Native/Configuration/Shared.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
@@ -594,7 +612,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.5;
+				MARKETING_VERSION = 1.0.6;
 				ONLY_ACTIVE_ARCH = YES;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
@@ -615,6 +633,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIconChinese;
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_ENTITLEMENTS = Native/Configuration/Shared.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
@@ -628,7 +647,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.5;
+				MARKETING_VERSION = 1.0.6;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",
@@ -660,7 +679,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.2;
+				MARKETING_VERSION = 1.0.6;
 				ONLY_ACTIVE_ARCH = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = com.ideaboxapps.maostylecalendar.widgets;
 				PRODUCT_NAME = CalendarWidget;
@@ -691,7 +710,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.2;
+				MARKETING_VERSION = 1.0.6;
 				PRODUCT_BUNDLE_IDENTIFIER = com.ideaboxapps.maostylecalendar.widgets;
 				PRODUCT_NAME = CalendarWidget;
 				SDKROOT = iphoneos;

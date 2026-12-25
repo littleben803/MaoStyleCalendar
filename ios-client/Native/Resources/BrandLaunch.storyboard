@@ -16,7 +16,7 @@
                             <imageView userInteractionEnabled="NO" contentMode="scaleAspectFit" image="LaunchWide.jpg" translatesAutoresizingMaskIntoConstraints="NO" id="wide" />
                         </subviews>
                         <viewLayoutGuide key="safeArea" id="safe" />
-                        <color key="backgroundColor" red="0.964706" green="0.941176" blue="0.894118" alpha="1" colorSpace="custom" customColorSpace="sRGB" />
+                        <color key="backgroundColor" red="0.9764705882" green="0.9568627451" blue="0.9176470588" alpha="1" colorSpace="custom" customColorSpace="sRGB" />
                         <constraints>
                             <constraint firstItem="art" firstAttribute="leading" secondItem="safe" secondAttribute="leading" id="left" />
                             <constraint firstItem="art" firstAttribute="trailing" secondItem="safe" secondAttribute="trailing" id="right" />

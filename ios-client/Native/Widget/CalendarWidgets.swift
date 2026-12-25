@@ -35,7 +35,7 @@ struct CalendarProvider: TimelineProvider {
         var languageCode = defaults?.string(forKey: DesktopWidgetDisplayPreferences.languageCodeKey)
             ?? ContentLanguagePreference.system.resolvedLanguage()
         #if os(macOS)
-        let hasFullAccess = true // Preserve the existing macOS display controls.
+        let hasFullAccess = true
         #else
         let verifiedFullAccess = defaults?.bool(forKey: DesktopWidgetDisplayPreferences.verifiedFullAccessKey) ?? false
         #if DEBUG
@@ -47,8 +47,18 @@ struct CalendarProvider: TimelineProvider {
         #if DEBUG
         languageCode = defaults?.string(forKey: DesktopWidgetDisplayPreferences.debugLanguageKey) ?? languageCode
         #endif
+        #if os(macOS)
+        let display = preferences.resolved(hasFullAccess: hasFullAccess, languageCode: languageCode, allowsDateCustomization: true)
+        #else
         let display = preferences.resolved(hasFullAccess: hasFullAccess, languageCode: languageCode)
+        #endif
         #if os(iOS)
+        if let pinnedID = display.pinnedContentID,
+           let pinnedPage = DailyArtworkCatalog.page(contentID: pinnedID) {
+            return CalendarEntry(date: instant, calendarDate: localDate, contentID: pinnedPage.id,
+                                 quote: pinnedPage.localizedQuote(locale: Locale(identifier: languageCode)),
+                                 display: display, languageCode: languageCode)
+        }
         if let page = DailyArtworkCatalog.page(for: localDate) {
             return CalendarEntry(date: instant, calendarDate: localDate, contentID: page.id,
                                  quote: page.localizedQuote(locale: Locale(identifier: languageCode)), display: display, languageCode: languageCode)
@@ -76,7 +86,9 @@ struct CalendarProvider: TimelineProvider {
             )
         }
 
-        let quote = content.quoteTexts.first { $0.languageTag.hasPrefix(languageCode == "zh-Hans" ? "zh" : "en") && $0.kind != .mockPlaceholder }?.text
+        let locale = Locale(identifier: languageCode)
+        let rawQuote = content.quoteTexts.first { $0.languageTag.hasPrefix(languageCode.hasPrefix("zh") ? "zh" : "en") && $0.kind != .mockPlaceholder }?.text
+        let quote = rawQuote.map { languageCode.hasPrefix("zh") ? locale.calendarChinese($0) : $0 }
         return CalendarEntry(
             date: instant,
             calendarDate: localDate,
@@ -153,6 +165,7 @@ struct CalendarWidgetView: View {
             if let page = backgroundArtwork {
                 ArtworkWidgetView(page: page, quote: entry.quote, date: entry.calendarDate,
                                   family: family, display: display)
+                    .id("\(family)-\(entry.contentID)-\(entry.calendarDate.day)-\(entry.languageCode)")
                     .containerBackground(for: .widget) { widgetArtworkColor(page.paperColor) }
                     .widgetURL(AppRoute.date(entry.calendarDate).url)
             } else { legacyBody }
@@ -164,6 +177,10 @@ struct CalendarWidgetView: View {
 
     #if os(iOS)
     private var backgroundArtwork: ArtworkPage? {
+        if let pinnedID = display.pinnedContentID,
+           let pinnedPage = DailyArtworkCatalog.page(contentID: pinnedID) {
+            return pinnedPage
+        }
         if display.followsDailyArtwork, let page = DailyArtworkCatalog.page(contentID: entry.contentID) {
             return page
         }
@@ -484,7 +501,7 @@ struct CalendarWidgetView: View {
     private var lunarDate: String? {
         guard locale.calendarIsChinese && display.showsLunarDate else { return nil }
         let date = entry.calendarDate
-        return ArtworkLunarDate.text(year: date.year, month: date.month, day: date.day)
+        return ArtworkLunarDate.text(year: date.year, month: date.month, day: date.day).map { locale.calendarChinese($0) }
     }
 
     private var showsCalendarText: Bool { display.showsDate || lunarDate != nil }

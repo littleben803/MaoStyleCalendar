@@ -1,0 +1,66 @@
+{
+  "date": "2026-12-24",
+  "device": "DUO",
+  "locale": "zh-Hant",
+  "status": "archived_pending_visual_review",
+  "uploaded": false,
+  "assets": "Promotional illustrations",
+  "files": [
+    {
+      "file": "01-widgets-zh-Hant.png",
+      "size": [
+        2007,
+        2853
+      ],
+      "mode": "RGB",
+      "alpha": false,
+      "sha256": "ca3060ddeaaa26815addbf90a3c0eafbf61f57ed862ffa4df64d65cd683a4135",
+      "source": "../../source/20261224-zh-Hant/layout.html"
+    },
+    {
+      "file": "02-today-zh-Hant.png",
+      "size": [
+        2007,
+        2853
+      ],
+      "mode": "RGB",
+      "alpha": false,
+      "sha256": "ee2d17fcf98b2e352c4925656feca7d688ef02b27107ac7986f3aac0d9d16501",
+      "source": "../../source/20261224-zh-Hant/layout.html"
+    },
+    {
+      "file": "03-yearbook-zh-Hant.png",
+      "size": [
+        2007,
+        2853
+      ],
+      "mode": "RGB",
+      "alpha": false,
+      "sha256": "44b08c9f91566daa7968f5e79af06e32f11618fe1f20568fd66830c8d65bde69",
+      "source": "../../source/20261224-zh-Hant/layout.html"
+    },
+    {
+      "file": "04-wallpaper-zh-Hant.png",
+      "size": [
+        2007,
+        2853
+      ],
+      "mode": "RGB",
+      "alpha": false,
+      "sha256": "0c0ea39e956d6578f0404dbbc68a09280cf95672e56735cef2f9d35566d89b57",
+      "source": "../../source/20261224-zh-Hant/layout.html"
+    },
+    {
+      "file": "05-topics-zh-Hant.png",
+      "size": [
+        2007,
+        2853
+      ],
+      "mode": "RGB",
+      "alpha": false,
+      "sha256": "eea84b689ad8277dcaeb90f48b1b56f0b40c8d452f4d4b3c0a85e70d4db988be",
+      "source": "../../source/20261224-topics/zh-Hant/layout.html",
+      "quote": "pack-0204"
+    }
+  ]
+}

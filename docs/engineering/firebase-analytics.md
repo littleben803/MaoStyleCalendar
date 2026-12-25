@@ -1,6 +1,75 @@
-# Firebase Analytics 接入
+# Firebase Analytics 埋点与验收
 
-更新：2026-11-13。
+更新于 2026-12-25。当前定义见 `ios-client/Native/App/AppAnalytics.swift`。下方历史记录保留用于追溯，统计时以本节和当前代码为准。
+
+## 采集范围
+
+仅 iOS 主 App 接入。Widget、Mac 和 CalendarCore 不发送事件。iOS Debug 编译排除 Firebase 初始化、采集设置、事件、页面和交易 API。Release 沿用现有标准交易上报及自定义统计，手动事件保留 `build_type=release` 便于与历史数据对照。Debug 构建启动不产生新的 Firebase 数据，已上传数据不受影响。
+
+沿用当前 Firebase 配置、本地忽略规则、广告存储及个性化拒绝设置。配置缺失或不匹配时跳过初始化。不增加用户 ID、追踪权限或网络接口。自定义事件只接受预定义枚举和布尔状态，不传搜索词、输入片段、语录、批注、日期、内容 ID、文件路径、分享对象、错误原文、订单或收据。专题只记录六个固定分类。现有 StoreKit 标准交易通道单独处理收入。
+
+## 付费转化
+
+建议按 `scene`（付费场景）、`entry`（触发动作）和 `entry_source`（来源页面）拆分。专题、日签、壁纸、图标按需附带 `topic`、`template` 和 `watermark`、`layout`、`icon`。购买和恢复沿用发起操作时的入口，避免跨页面回调串到其他入口。
+
+| scene | entry | 来源和含义 |
+| --- | --- | --- |
+| `onboarding` | `onboarding` | 引导最后一页 |
+| `settings` | `unlock` | 设置顶部永久解锁 |
+| `today_card_limit` | `day_limit`、`date_link` | 今日翻页越界、打开受限日期链接 |
+| `yearbook_limit` | `year`、`month`、`detail` | 选年、换月、打开受限条目 |
+| `topic_library` | `topic_intro`、`topic_row`、`topic_footer` | 专题首页说明、受限条目、专题底部解锁 |
+| `search_limit` | `search_row` | 搜索受限条目 |
+| `bookmark_limit` | `saved_quota`、`bookmark`、`note` | 我的收藏解锁无限、收藏超限、写批注超限 |
+| `share_card_studio` | `template`、`watermark`、`template_and_watermark` | 导出付费模板、经典模板去水印、付费模板同时去水印 |
+| `wallpaper_limit` | `preview`、`export` | 受限预览、高清导出。已有 `layout` 分支保留，当前切换排版本身不触发付费墙 |
+| `widget_display` | `widget_banner`、`daily_artwork`、`show_quote` | 设置说明、每日换插画、显示语录 |
+| `widget_pin` | `pin` | 设置页固定入口或语录详解图钉 |
+| `app_icon` | `icon` | 选择付费图标。即使与组件共用待执行操作，也按图标计 |
+
+| 事件 | 统计口径 |
+| --- | --- |
+| `paywall_viewed` | 实际展示。普通付费墙同次展示从协议返回不重记。引导离开末页后再次到达计新曝光。转化分母筛 `access_state=free`，排除 `unlocked` |
+| `paywall_closed` | 主动点关闭，或引导末页返回、跳过、先免费使用（`option=back/skip/free`）。购买或恢复成功自动关闭不计 |
+| `full_access_product_retry` | 点击重试加载商品，不计发起购买 |
+| `full_access_purchase_started` | 商品存在且通过忙碌门禁后发起购买流程 |
+| `full_access_purchase_succeeded`、`full_access_purchase_already_owned` | 流程内确认有效权益、流程发现已有权益。后者排除在新成交外 |
+| `full_access_purchase_cancelled`、`full_access_purchase_pending`、`full_access_purchase_failed`、`full_access_purchase_verification_failed` | 用户取消、待批准、一般失败、未确认有效权益。待批准后异步到账不补记购买终态 |
+| `full_access_restore_started` | 新建 Apple 同步请求。重试复用进行中的请求不重复计数 |
+| `full_access_restore_succeeded`、`full_access_restore_not_found`、`full_access_restore_cancelled`、`full_access_restore_failed` | Apple 同步终态。等待超时、UI 等待任务取消不代表 Apple 请求失败或取消 |
+
+按「曝光 → 发起购买 → 购买成功」看转化，恢复购买单列。操作次数不能直接当作独立订单或用户数。保留已有 `Analytics.logTransaction`。仅在商品与权益有效、验签通过、未撤销且本人购买的生产交易上报，按本机最近一次买断交易 ID 去重。不从恢复或历史权益扫描补报，不额外手发 `purchase` 或 `in_app_purchase`。真实交易与自定义结果事件分开核对。
+
+## 功能入口
+
+| 模块 | 事件与触发条件 |
+| --- | --- |
+| 导航 | `screen_view` 初次选择和切换 Tab，`screen_name` 为 `today/yearbook/topics/wallpaper/settings`。根页面可先于首次引导挂载。`date_link_opened` 在 App 成功解析日期链接后记录，不能据此区分组件尺寸或确认来自组件 |
+| 首次引导 | `onboarding_step_viewed` 的 `step` 为 `widgets/today/topics/wallpaper/full_access`。`onboarding_exited` 记录离开步骤和 `option=skip/free/unlocked`，同次引导去重 |
+| 今日、年度册 | `calendar_day_changed` 选中日期发生变化。`yearbook_picker_opened`、`yearbook_year_changed`、`yearbook_month_changed` 记录打开选年、实际换年、换月 |
+| 详解 | `quote_detail_opened` 进入详解时记录，含解锁后继续打开。`entry_source=today/yearbook/topic/search/saved`。今日正面操作为 `today`，详解内操作为 `today_detail`，其他详解沿用来源 |
+| 锦囊 | `library_segment_changed` 记录切换后的 `topics/saved`。`topic_opened` 记录专题页打开。`topic` 为 `contradiction/protracted/investigation/teamwork/reflection/independence`。`saved_filter_changed` 区分 `all/noted` |
+| 搜索 | `library_searched` 从空白进入非空，只记一次。`library_search_submitted` 显式提交非空搜索时记录 `matches/empty`。`search_suggestion_selected` 点击推荐词。实时搜索直接点结果无需提交，查看 `quote_detail_opened` 或 `paywall_viewed` 的 `entry_source=search` |
+| 收藏与批注 | `quote_bookmarked`、`quote_bookmark_removed` 记录主动收藏和取消。`quote_note_editor_opened`、`quote_note_saved`、`quote_note_cleared` 区分打开、保存和清除已有批注。保存批注自动附带的收藏不重复计主动收藏 |
+| 小组件 | `widget_setting_changed` 仅在实际应用设置后记录 `option=daily_artwork/show_quote` 和 `enabled=yes/no`。`widget_page_pinned`、`widget_page_unpinned` 记录固定状态变化。`widget_guide_opened` 区分 `home/lock` |
+| 图标与信息 | `app_icon_selected`、`app_icon_changed`、`app_icon_change_failed` 区分点击、系统成功换图标、系统回调失败。`icon` 为 `classic/vermilionSeal/inkPaper/sparkGold`。`legal_document_opened` 的 `document` 为 `privacy/terms/purchase/eula` |
+| 评分 | `review_requested` 仅表示调用系统评分请求。`review_store_open_accepted` 表示系统接受打开评分链接。均不表示用户已评分 |
+| 日签预览 | `daily_card_studio_opened` 记录今日正面或详解入口。`daily_card_template_selected`、`daily_card_watermark_changed`、`daily_card_reflection_changed` 记录实际切换。`template` 为 `classicRing/verticalLetter/editorialDigest/minimalSquare`，`watermark` 为 `visible/hidden`，附批注开关仅记录 `enabled=yes/no` |
+| 日签导出 | `daily_card_export_tapped` → 可选付费墙 → `daily_card_export_prepared` 或 `daily_card_export_failed` → `daily_card_shared`。基础模板保留水印可直接导出。解锁自动续导出不重复计点击 |
+| 壁纸 | `wallpaper_preview_changed` 用户切换到可看壁纸，`wallpaper_layout_changed` 实际切换排版。`wallpaper_export_tapped` → 可选付费墙 → `wallpaper_export_prepared` 或 `wallpaper_export_failed` → `wallpaper_shared`。`layout=original/artworkOnly` |
+
+两种分享都只在系统分享面板返回完成且无错误后记录完成，`option=photos` 表示保存到相册，`other` 为其余完成操作。取消不计完成。**历史对比**需注意旧版 `daily_card_shared` 在开始导出时就触发，本版已改为完成回调。旧版 `quote_detail_opened` 未覆盖锦囊详情，图标付费入口也可能混入 `widget_display`。
+
+## 验收
+
+- 对照事件枚举核对名称唯一、长度、参数白名单和调用点。离线 Swift 桩覆盖五个 Tab、六个专题、四种模板 × 两种水印状态、壁纸排版、图标以及购买和恢复的门禁与终态。
+- 真机联调时核对专题条目解锁后打开详解、从协议返回、恢复等待重试和取消分享，确保各阶段只计一次。正式报表优先按 `build_type`、`scene`、`entry`、`entry_source` 过滤和分组。Firebase 后台维度配置、DebugView 到达和 Sandbox 交易需独立核验。
+
+---
+
+## 历史接入与验证记录
+
+以下是 2026-11-13 的记录。其中 Debug 开关、交易上报、无参数事件和四个 Tab 的说明均为当时状态。
 
 ## 范围和配置
 

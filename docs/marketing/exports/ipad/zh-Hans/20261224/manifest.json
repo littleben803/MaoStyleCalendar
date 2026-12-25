@@ -1,0 +1,22 @@
+{
+  "date": "2026-12-24",
+  "device": "ipad",
+  "locale": "zh-Hans",
+  "status": "archived_pending_visual_review",
+  "uploaded": false,
+  "assets": "Promotional illustrations",
+  "files": [
+    {
+      "file": "05-topics-zh.png",
+      "size": [
+        2064,
+        2752
+      ],
+      "mode": "RGB",
+      "alpha": false,
+      "sha256": "cdaf40285767fd1d4a31809ee6eed341a311aecd61617348b51f2c22cd7aba97",
+      "source": "../../source/20261224-topics/zh-Hans/layout.html",
+      "quote": "pack-0204"
+    }
+  ]
+}

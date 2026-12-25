@@ -64,11 +64,16 @@
 - Header 以下的出处、摘编说明、历史背景、通俗解读等正文区域根据内容高度决定是否滚动。
 - 背面不显示“继续阅读”或向下箭头；点击卡片外半透明蒙层或关闭按钮翻回正面。
 - 背面打开期间禁用左右换日手势，避免与正文滚动和关闭交互冲突。
-- 主 Tab 固定为：今日、年度册、壁纸、设置。
+- 主 Tab 历史方案为 4 Tab（今日、年度册、壁纸、设置）；2026-12-24 迭代确认扩展为 5 Tab：**今日、年度册、锦囊（含 6 大专题、全文搜索与我的收藏/批注）、壁纸、设置**。
 
 ## 6.2 字体约束
 
 - 2026-11-19 用户验收后的字体方案：中文标题和中文语录使用内置思源宋体 SC Bold，中文正文使用 Apple 系统 Regular；英文语录使用 Source Serif 4 SemiBold（wght=600），大日期数字使用 Libre Bodoni Bold（wght=700）。已移除思源宋体 SemiBold 与 Regular 文件。准确文件、版本、PostScript 名称与校验值见 `docs/design/handoff/v2/specs/font-roles.json`；不得退回 Literata 或擅自替换。
+- **2026-12-24 字体子集化维护规则（强制遵守）**：
+  - 为控制安装包下载体积，随 App 打包的 `docs/design/handoff/v2/fonts/SourceHanSerifSC-Bold.otf`（7.2 MB）与 `docs/design/handoff/v2/fonts/SourceSerif4.ttf`（0.5 MB）已改为子集化产物，覆盖当前全 App 简/繁/英文案及 GB2312 国标一二级全部 6,763 个常用简繁汉字（共 9,000+ 汉字）。
+  - 原始完整未裁剪母版保留在受 Git 追踪的路径：`docs/marketing/exports/iphone/source/20261113/fonts/SourceHanSerifSC-Bold.otf` 与 `docs/marketing/exports/iphone/source/20261113-en/fonts/SourceSerif4.ttf`，**禁止删除或原地覆盖这两份母版**。
+  - **后续每次新增、修改语录/解读/UI 文案或本地化文件后**，必须执行缺字校验命令：`python3 scripts/rebuild_font_subsets.py --check`。
+  - 若检查提示存在当前字体子集未收录的新字符，必须立即运行 `python3 scripts/rebuild_font_subsets.py`（依赖 `pip3 install fonttools` 与 macOS `swift`）基于母版一键重新生成字体子集，确认覆盖率 100% 且 PostScript 名称未变后再提交或打包。
 - 除已确认的中文正文系统 Regular 外，主标题、语录及大日期继续使用随 App 内置的项目字体。
 - 字体必须具有 iOS、iPadOS、Widget、macOS 和商业发行所需的合法嵌入授权；来源不明或仅限桌面使用的字体不得进入工程。
 - 概念稿只能定义字体气质，不能据此推断或提取具体字体文件。正式选型必须用真实字体样张确认。
@@ -84,6 +89,14 @@
 - 普通年为 365 天；闰年为 366 天。若坚持年内不重复，必须额外提供 1 套闰日专属内容，不计入基础 365 套资源池。
 - 内容修订保持稳定 ID，不得在年中改变算法版本或资源 ID 顺序而导致当天内容整体重排。
 - 日期、年份、公历/农历和星期由运行时结构化数据渲染，不得烘焙在插画位图中。
+
+## 6.4 应用内评分引导规则
+
+- 2026-12-24 确立完整评分引导策略，细则归档于 `docs/product/review-prompt-strategy.md`。
+- **合规红线**：严格遵守 Apple 审核指南 5.6.1，仅使用系统原生 `@Environment(\.requestReview)`，禁止自制好差评前置分流弹窗或任何利益诱导；设置页「信息」分区首位保持直达 App Store 评分的手动入口。
+- **频控基线**：本地冷却期为 14 天，单版本（`CFBundleShortVersionString`）最多触发 2 次，由 iOS 系统层兜底 365 天 3 次上限与已评抑制；允许「首日深读 ≥ 2 篇不同语录（单篇 ≥ 5 秒）」或「安装 ≥ 24h 且访问 ≥ 2 天、深读 ≥ 1 天」触发。
+- **高满足点与全 Tab 承接**：深度阅读、收藏满 2 篇、保存个人批注、成功固定到已有桌面小组件、日签分享成功、高清壁纸保存成功、永久解锁购买成功、切换复古 App 图标均接入触发；全部 5 个主 Tab（今日、年度册、锦囊、壁纸、设置）均须在动作完成且无遮罩/无付费墙/无分享面板的空闲态延迟 1.2–1.4 秒就地承接。
+- **迭代约束**：后续新增带来明显成就感的功能时，仅在真实成功回调中调用 `CalendarReviewPolicy.markDelightMoment()`，严禁在取消、报错、未添加小组件或阅读中途触发。
 
 ## 7. 技术和隐私边界
 

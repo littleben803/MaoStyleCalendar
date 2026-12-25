@@ -1,0 +1,63 @@
+{
+  "boxes": [
+    {
+      "name": "H1",
+      "text": "遇到難題\n翻翻錦囊",
+      "rect": {
+        "x": 88,
+        "y": 106,
+        "width": 1030,
+        "height": 305.78125,
+        "top": 106,
+        "right": 1118,
+        "bottom": 411.78125,
+        "left": 88
+      },
+      "fits": true
+    },
+    {
+      "name": "P",
+      "text": "六大專題，支援全文搜索、收藏與批注",
+      "rect": {
+        "x": 88,
+        "y": 450.78125,
+        "width": 1030,
+        "height": 56.09375,
+        "top": 450.78125,
+        "right": 1118,
+        "bottom": 506.875,
+        "left": 88
+      },
+      "fits": true
+    },
+    {
+      "name": "art",
+      "text": "",
+      "rect": {
+        "x": 36,
+        "y": 664,
+        "width": 1134,
+        "height": 1868,
+        "top": 664,
+        "right": 1170,
+        "bottom": 2532,
+        "left": 36
+      },
+      "fits": true
+    }
+  ],
+  "fonts": [
+    "loaded",
+    "loaded"
+  ],
+  "source": [
+    [
+      1701,
+      925
+    ],
+    [
+      1024,
+      1536
+    ]
+  ]
+}

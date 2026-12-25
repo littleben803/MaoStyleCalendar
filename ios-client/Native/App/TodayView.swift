@@ -2,6 +2,8 @@ import SwiftUI
 import CalendarCore
 #if os(iOS)
 import StoreKit
+import UIKit
+import WidgetKit
 #endif
 
 enum CalendarPalette {
@@ -29,6 +31,26 @@ private enum CalendarBindingMetrics {
 
     static var ringOffsetInsideContainer: CGFloat {
         ringTopOffset - ((containerHeight - ringHeight) / 2)
+    }
+}
+
+enum PhoneCalendarLayout {
+    static let headerHeight: CGFloat = 58
+    static let headerSpacing: CGFloat = 26
+    private static let frontBottomInset: CGFloat = 26
+    static let detailTop = ceil(-CalendarBindingMetrics.ringTopOffset) + 4
+
+    static func frontSize(in size: CGSize, tall: Bool) -> CGSize {
+        let available = max(0, size.height - headerHeight - headerSpacing - frontBottomInset)
+        let width = min(max(size.width - 28, 0), 620, available / 1.5)
+        return CGSize(width: width, height: min(available, width * (tall ? 1.67 : 1.5)))
+    }
+
+    static func detailSize(in size: CGSize, isToday: Bool) -> CGSize {
+        let sideInset: CGFloat = isToday ? 10 : 14
+        let bottomInset: CGFloat = isToday ? 8 : 20
+        return CGSize(width: min(max(size.width - 2 * sideInset, 0), 620),
+                      height: max(0, size.height - detailTop - bottomInset))
     }
 }
 
@@ -70,6 +92,8 @@ private struct CalendarMetalRing: View {
 struct TodayView: View {
     @Environment(\.locale) private var locale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @EnvironmentObject private var settings: AppSettingsLibrary
+    @EnvironmentObject private var quoteLibrary: UserQuoteLibraryStore
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     #endif
@@ -78,7 +102,12 @@ struct TodayView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var readingStart: ContinuousClock.Instant?
     @State private var reviewPending = false
+    @State private var showsShareStudio = false
+    @State private var shareToast: String?
+    @State private var shareToastRevision = 0
     #endif
+    @State private var showsBookmarkPaywall = false
+    @State private var pendingBookmarkContentID: String?
     @Binding var selectedDate: Date
     let routeRevision: Int
     let dateAccess: TodayCardAccess
@@ -113,7 +142,16 @@ struct TodayView: View {
         #endif
     }
 
-    private var singleCardHeaderHeight: CGFloat { fitsDuoSingleCard ? 44 : 58 }
+    private var singleCardHeaderHeight: CGFloat { fitsDuoSingleCard ? 44 : PhoneCalendarLayout.headerHeight }
+    private let headerSpacing = PhoneCalendarLayout.headerSpacing
+
+    private var expandsDetail: Bool {
+        #if os(iOS)
+        UIDevice.current.userInterfaceIdiom == .phone && !fitsDuoSingleCard && !fitsTabletCalendar
+        #else
+        false
+        #endif
+    }
 
     var body: some View {
         GeometryReader { proxy in
@@ -124,51 +162,57 @@ struct TodayView: View {
                 ZStack(alignment: .top) {
                     CalendarPalette.appBackground.ignoresSafeArea()
 
-                    VStack(spacing: 26) {
+                    VStack(spacing: headerSpacing) {
                         todayHeader
                             .frame(height: singleCardHeaderHeight, alignment: fitsDuoSingleCard ? .top : .center)
+                            .opacity(showsDetail && expandsDetail ? 0 : 1)
 
                         calendarFront(cardWidth: card.width, cardHeight: card.height)
+                            .opacity(showsDetail ? 0 : 1)
                     }
                     .frame(maxWidth: .infinity)
-                    .blur(radius: showsDetail ? 3.5 : 0)
+                    .blur(radius: showsDetail && !expandsDetail ? 3.5 : 0)
                     .accessibilityHidden(showsDetail)
 
-                    if showsDetail {
+                    if showsDetail && expandsDetail {
+                        Color.clear
+                            .allowsHitTesting(false)
+                            .preference(key: PhoneQuoteDetailKey.self, value: .init(
+                                content: selectedContent, showsBinding: true, source: .todayDetail, close: closeDetail
+                            ))
+                    } else if showsDetail {
                         CalendarPalette.overlay.opacity(0.52)
                             .ignoresSafeArea()
                             .contentShape(Rectangle())
                             .onTapGesture(perform: closeDetail)
                             .transition(.opacity)
-                    }
+                            .zIndex(1)
 
-                    VStack(spacing: 26) {
-                        Color.clear.frame(height: singleCardHeaderHeight)
                         TodayDetailCard(
                             content: selectedContent,
                             close: closeDetail,
                             headingFocused: $detailHeadingFocused,
-                            showsBinding: true,
-                            showsBackingSheets: true
+                            showsBinding: true
                         )
                         .frame(width: card.width, height: card.height)
-                        .rotation3DEffect(
-                            .degrees(reduceMotion ? 0 : (showsDetail ? 0 : -90)),
-                            axis: (x: 0, y: 1, z: 0),
-                            perspective: 0.72
-                        )
+                        .padding(.top, singleCardHeaderHeight + headerSpacing)
+                        .frame(maxWidth: .infinity)
+                        .transition(reduceMotion
+                                    ? .opacity
+                                    : .scale(scale: 0.94).combined(with: .opacity))
+                        .zIndex(2)
                     }
-                    .frame(maxWidth: .infinity)
-                    .opacity(showsDetail ? 1 : 0)
-                    .allowsHitTesting(showsDetail)
-                    .accessibilityHidden(!showsDetail)
                 }
             }
         }
         .animation(detailAnimation, value: showsDetail)
         #if os(iOS)
-        .onChange(of: canReview) { _, allowed in
-            reviewPending = false
+        .onChange(of: canReview, initial: true) { _, allowed in
+            if allowed && CalendarReviewPolicy.hasPendingDelightMoment {
+                reviewPending = true
+            } else {
+                reviewPending = false
+            }
             readingStart = allowed && showsDetail ? .now : nil
         }
         .onDisappear { readingStart = nil; reviewPending = false }
@@ -177,13 +221,46 @@ struct TodayView: View {
         .onChange(of: isDraggingDate) { if isDraggingDate { reviewPending = false } }
         .task(id: reviewPending) {
             guard reviewPending else { return }
-            do { try await Task.sleep(for: .seconds(reduceMotion ? 1.2 : 1.55)) } catch { return }
+            do { try await Task.sleep(for: .seconds(reduceMotion ? 0.9 : 1.25)) } catch { return }
             guard !Task.isCancelled, canReview, !showsDetail, !isChangingDate else { return }
             reviewPending = false
-            if CalendarReviewPolicy.claimRequest() { requestReview() }
+            if CalendarReviewPolicy.claimIfEligible() {
+                AppAnalytics.log(.reviewRequested, source: .today)
+                requestReview()
+            }
+        }
+        .sheet(isPresented: $showsShareStudio) {
+            DailyShareCardStudioSheet(
+                content: selectedContent,
+                date: calendarDate,
+                source: .today,
+                onShared: {
+                    reviewPending = true
+                }
+            )
+            .environment(\.locale, locale)
+        }
+        .overlay(alignment: .bottom) {
+            if let shareToast {
+                Text(shareToast)
+                    .font(CalendarTypography.font(.chineseBody, size: 14))
+                    .foregroundStyle(CalendarPalette.paper)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 12)
+                    .background(CalendarPalette.ink.opacity(0.90), in: Capsule())
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 24)
+                    .transition(.opacity)
+                    .allowsHitTesting(false)
+            }
+        }
+        .task(id: shareToastRevision) {
+            guard shareToast != nil else { return }
+            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { shareToast = nil }
         }
         #endif
-        .onChange(of: selectedDate) { _, _ in AppAnalytics.log(.dayChanged) }
+        .onChange(of: selectedDate) { _, _ in AppAnalytics.log(.dayChanged, source: .today) }
         .onChange(of: selectedDate, initial: true) { _, _ in
             updateBackingCards(direction: 1)
         }
@@ -222,6 +299,64 @@ struct TodayView: View {
             isDraggingDate = false
             isChangingDate = false
         }
+        #if os(iOS)
+        .fullScreenCover(isPresented: $showsBookmarkPaywall, onDismiss: finishPendingTodayBookmark) {
+            NavigationStack { todayBookmarkPaywall }
+        }
+        #else
+        .sheet(isPresented: $showsBookmarkPaywall, onDismiss: finishPendingTodayBookmark) {
+            NavigationStack { todayBookmarkPaywall }
+        }
+        #endif
+    }
+
+    private var todayBookmarkPaywall: some View {
+        #if DEBUG
+        V2LifetimePaywallView(context: .init(scene: .bookmarkLimit, entry: .bookmark, source: .today), onMockPurchase: {
+            settings.mockIAP = true
+            finishPendingTodayBookmark()
+        })
+        #else
+        V2LifetimePaywallView(context: .init(scene: .bookmarkLimit, entry: .bookmark, source: .today))
+        #endif
+    }
+
+    private func toggleTodayBookmark() {
+        let contentID = selectedContent.id
+        switch quoteLibrary.toggleBookmark(for: contentID, hasFullAccess: settings.hasFullAccess) {
+        case .added:
+            AppAnalytics.log(.quoteBookmarked, source: .today)
+            #if os(iOS)
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            showShareToast(locale.calendarText("已收藏到「锦囊」", "Saved to Topics"))
+            if quoteLibrary.bookmarkCount >= 2 {
+                CalendarReviewPolicy.markDelightMoment()
+                reviewPending = true
+            }
+            #endif
+        case .removed:
+            AppAnalytics.log(.quoteRemoved, source: .today)
+            #if os(iOS)
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            showShareToast(locale.calendarText("已取消收藏", "Removed from Saved"))
+            #endif
+        case .requiresFullAccess:
+            pendingBookmarkContentID = contentID
+            showsBookmarkPaywall = true
+        }
+    }
+
+    private func finishPendingTodayBookmark() {
+        let targetID = pendingBookmarkContentID
+        pendingBookmarkContentID = nil
+        guard settings.hasFullAccess, let targetID else { return }
+        if !quoteLibrary.isBookmarked(targetID) {
+            quoteLibrary.toggleBookmark(for: targetID, hasFullAccess: true)
+            AppAnalytics.log(.quoteBookmarked, source: .today)
+            #if os(iOS)
+            showShareToast(locale.calendarText("已收藏到「锦囊」", "Saved to Topics"))
+            #endif
+        }
     }
 
     private func calendarCardSize(in size: CGSize) -> CGSize {
@@ -234,13 +369,12 @@ struct TodayView: View {
         }
 
         #if os(iOS)
-        let width = min(max(size.width - 28, 0), 620, max(0, (size.height - 110) / 1.5))
-        let height = min(max(0, size.height - 110), width * (usesTallerCard ? 1.67 : 1.5))
+        return PhoneCalendarLayout.frontSize(in: size, tall: usesTallerCard)
         #else
         let width = min(max(size.width - 28, 300), 620)
         let height = min(max(size.height - 110, 470), width * (usesTallerCard ? 1.67 : 1.56))
-        #endif
         return CGSize(width: width, height: height)
+        #endif
     }
 
     private func calendarFront(cardWidth: CGFloat, cardHeight: CGFloat) -> some View {
@@ -276,19 +410,12 @@ struct TodayView: View {
             .frame(width: cardWidth, height: cardHeight)
             .offset(dragOffset)
             .rotationEffect(.degrees(swipeRotation(cardWidth: cardWidth)))
-            .scaleEffect(reduceMotion ? 1 : 1 - swipeProgress(cardWidth: cardWidth) * 0.018)
-            .rotation3DEffect(
-                .degrees(reduceMotion ? 0 : (showsDetail ? 90 : 0)),
-                axis: (x: 0, y: 1, z: 0),
-                perspective: 0.72
-            )
-            .opacity(showsDetail ? 0 : 1)
+            .scaleEffect(reduceMotion ? 1 : (showsDetail ? 0.96 : 1 - swipeProgress(cardWidth: cardWidth) * 0.018))
             .highPriorityGesture(changeDateGesture(cardWidth: cardWidth))
             .allowsHitTesting(!showsDetail && !isChangingDate)
             .zIndex(1)
 
             CalendarMetalRing(verticalOffset: CalendarBindingMetrics.ringTopOffset)
-                .opacity(showsDetail ? 0 : 1)
                 .allowsHitTesting(false)
                 .zIndex(2)
         }
@@ -310,7 +437,6 @@ struct TodayView: View {
                     close: {},
                     headingFocused: $detailHeadingFocused,
                     showsBinding: false,
-                    showsBackingSheets: false,
                     showsClose: false,
                     showsDropShadow: false
                 )
@@ -324,14 +450,51 @@ struct TodayView: View {
     }
 
     private var todayHeader: some View {
-        VStack(spacing: 7) {
-            Text(locale.calendarText("今日", "Today"))
-                .font(CalendarTypography.font(.chineseTitle, size: 28))
-                .foregroundStyle(CalendarPalette.ink)
-            Rectangle()
-                .fill(CalendarPalette.vermilion)
-                .frame(width: 24, height: 1.5)
+        let bookmarked = quoteLibrary.isBookmarked(selectedContent.id)
+        return ZStack {
+            VStack(spacing: 7) {
+                Text(locale.calendarText("今日", "Today"))
+                    .font(CalendarTypography.font(.chineseTitle, size: 28))
+                    .foregroundStyle(CalendarPalette.ink)
+                Rectangle()
+                    .fill(CalendarPalette.vermilion)
+                    .frame(width: 24, height: 1.5)
+            }
+            HStack {
+                Button(action: toggleTodayBookmark) {
+                    Image(systemName: bookmarked ? "bookmark.fill" : "bookmark")
+                        .font(.system(size: 21, weight: .regular))
+                        .foregroundStyle(bookmarked ? CalendarPalette.vermilion : CalendarPalette.secondaryInk)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(showsDetail)
+                .accessibilityLabel(bookmarked
+                    ? locale.calendarText("取消收藏语录", "Remove saved quote")
+                    : locale.calendarText("收藏语录", "Save quote"))
+                .accessibilityIdentifier("today.bookmark")
+                Spacer()
+                #if os(iOS)
+                Button {
+                    AppAnalytics.log(.studioOpened, source: .today)
+                    showsShareStudio = true
+                } label: {
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.system(size: 22, weight: .regular))
+                        .foregroundStyle(CalendarPalette.secondaryInk)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(showsDetail)
+                .accessibilityLabel(locale.calendarText("打开日签分享工坊", "Open Share Card Studio"))
+                .accessibilityIdentifier("today.shareCard")
+                #endif
+            }
+            .padding(.horizontal, 14)
         }
+        .frame(maxWidth: .infinity)
     }
 
     private var calendarDate: CalendarDate {
@@ -414,8 +577,9 @@ struct TodayView: View {
     private func updateBackingCards(direction: Int) {
         backingDirection = direction
         backingCards = (1...Self.backingOffsets.count).map { depth in
+            // The adjacent card is a noninteractive preview. completeDateSwipe checks access on release.
             guard let date = adjacentDate(for: direction * depth),
-                  dateAccess.allows(date, hasFullAccess: hasFullAccess) else { return nil }
+                  depth == 1 || dateAccess.allows(date, hasFullAccess: hasFullAccess) else { return nil }
             return CatalogItem(date: calendarDate(for: date), content: selectedContent(for: date))
         }
     }
@@ -506,7 +670,7 @@ struct TodayView: View {
         reviewPending = false
         readingStart = canReview ? .now : nil
         #endif
-        AppAnalytics.log(.detailOpened)
+        AppAnalytics.log(.detailOpened, source: .today)
         if !usesDuoSpread { showsDetail = true }
         detailHeadingFocused = true
     }
@@ -515,12 +679,19 @@ struct TodayView: View {
     private var canReview: Bool {
         permitsReview && scenePhase == .active && UIDevice.current.userInterfaceIdiom == .phone
     }
+
+    private func showShareToast(_ message: String) {
+        shareToast = message
+        shareToastRevision += 1
+    }
     #endif
 
     private func closeDetail() {
         #if os(iOS)
-        if showsDetail, canReview, let readingStart, readingStart.duration(to: .now) >= .seconds(8) {
-            CalendarReviewPolicy.recordReading()
+        if showsDetail, canReview, let readingStart, readingStart.duration(to: .now) >= .seconds(5) {
+            CalendarReviewPolicy.recordReading(contentID: selectedContent.id)
+            reviewPending = true
+        } else if CalendarReviewPolicy.hasPendingDelightMoment {
             reviewPending = true
         }
         readingStart = nil
@@ -638,7 +809,7 @@ struct CardDateMetadata: View {
             if locale.language.languageCode?.identifier == "zh",
                let lunar = ArtworkLunarDate.text(year: date.year, month: date.month, day: date.day) {
                 let term = showsSolarTerm ? ArtworkSolarTerm.name(year: date.year, month: date.month, day: date.day) : nil
-                Text(term.map { "\(lunar) · \($0)" } ?? lunar)
+                Text(locale.calendarChinese(term.map { "\(lunar) · \($0)" } ?? lunar))
                     .font(CalendarTypography.font(.chineseBody, size: lunarSize))
                     .frame(height: lunarSize * 1.25, alignment: .top)
             }
@@ -649,20 +820,46 @@ struct CardDateMetadata: View {
 }
 
 struct TodayDetailCard: View {
+    private enum PendingLibraryAction {
+        case bookmark
+        case editNote
+        case pinToWidget
+    }
+
     @Environment(\.locale) private var locale
+    @EnvironmentObject private var settings: AppSettingsLibrary
+    @EnvironmentObject private var quoteLibrary: UserQuoteLibraryStore
     let content: DailyContentPack
+    var source: AppAnalytics.Source = .todayDetail
     let close: () -> Void
     var headingFocused: AccessibilityFocusState<Bool>.Binding
     let showsBinding: Bool
-    let showsBackingSheets: Bool
     var showsClose = true
     var showsDropShadow = true
+    private var contentInset: CGFloat { showsBinding ? 22 : 28 }
 
     @ScaledMetric(relativeTo: .title) private var titleSize = 30.0
+    @State private var showsNoteEditor = false
+    @State private var showsBookmarkPaywall = false
+    @State private var detailPaywallScene: FullAccessPaywallScene = .bookmarkLimit
+    @State private var pendingAction: PendingLibraryAction?
+    #if os(iOS)
+    @State private var showsShareStudio = false
+    @State private var showsWidgetGuide = false
+    @State private var detailToast: String?
+    @State private var detailToastShowsGuide = false
+    @State private var detailToastRevision = 0
+    @State private var detailOpenedAt: ContinuousClock.Instant?
+    #endif
+
+    private var isBookmarked: Bool { quoteLibrary.isBookmarked(content.id) }
+    private var isPinnedToWidget: Bool { settings.pinnedWidgetContentID == content.id }
+    private var savedEntry: SavedQuoteEntry? { quoteLibrary.entry(for: content.id) }
 
     var body: some View {
         ZStack(alignment: .top) {
-            PaperStack(showsBackingSheets: showsBackingSheets)
+            PaperStack(showsBackingSheets: false)
+                .shadow(color: showsDropShadow ? .black.opacity(0.32) : .clear, radius: 16, x: 0, y: 9)
 
             VStack(spacing: 0) {
                 if showsBinding {
@@ -676,7 +873,7 @@ struct TodayDetailCard: View {
                     Color.clear.frame(height: 22)
                 }
 
-                HStack(alignment: .top) {
+                HStack(alignment: .top, spacing: 10) {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(locale.calendarText("语录详解", "Quote Details"))
                             .font(CalendarTypography.font(.chineseTitle, size: min(titleSize, 44)))
@@ -696,18 +893,29 @@ struct TodayDetailCard: View {
                         .accessibilityLabel(locale.calendarText("关闭语录详解", "Close quote details"))
                     }
                 }
-                .padding(.horizontal, 28)
-                .padding(.bottom, 10)
+                .padding(.horizontal, contentInset)
+                .padding(.bottom, 8)
+
+                detailActionStrip
+                    .padding(.horizontal, contentInset)
+                    .padding(.bottom, 10)
 
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 0) {
                         ForEach(visibleEditorialSections) { section in
                             if let title = section.kind.detailTitle(locale: locale) {
                                 DetailSection(title: title, body: section.body)
                             }
                         }
+                        DetailReflectionSection(
+                            note: savedEntry?.trimmedNote ?? "",
+                            updatedAt: savedEntry?.noteUpdatedAt,
+                            isLocked: !quoteLibrary.canEditNote(for: content.id, hasFullAccess: settings.hasFullAccess),
+                            onEdit: handleEditNoteTap,
+                            onDelete: handleDeleteNote
+                        )
                     }
-                    .padding(.horizontal, 28)
+                    .padding(.horizontal, contentInset)
                     .padding(.bottom, 28)
                 }
                 .scrollIndicators(.hidden)
@@ -715,8 +923,309 @@ struct TodayDetailCard: View {
             }
         }
         .contentShape(RoundedRectangle(cornerRadius: PaperVisualMetrics.cornerRadius, style: .continuous))
-        .shadow(color: showsDropShadow ? .black.opacity(0.32) : .clear, radius: 16, x: 0, y: 9)
         .accessibilityElement(children: .contain)
+        .sheet(isPresented: $showsNoteEditor) {
+            QuoteNoteEditorSheet(
+                quote: content.localizedQuote(locale: locale),
+                initialNote: savedEntry?.trimmedNote ?? ""
+            ) { updated in
+                let hadNote = savedEntry?.hasNote == true
+                let result = quoteLibrary.saveNote(updated, for: content.id, hasFullAccess: settings.hasFullAccess)
+                if result == .saved {
+                    AppAnalytics.log(.quoteNoteSaved, source: source)
+                    #if os(iOS)
+                    CalendarReviewPolicy.markDelightMoment()
+                    #endif
+                } else if result == .cleared && hadNote {
+                    AppAnalytics.log(.noteCleared, source: source)
+                }
+            }
+            .environment(\.locale, locale)
+        }
+        .onChange(of: showsNoteEditor) { _, presented in
+            if presented { AppAnalytics.log(.noteEditorOpened, source: source) }
+        }
+        #if os(iOS)
+        .onAppear { detailOpenedAt = .now }
+        .onDisappear {
+            if let opened = detailOpenedAt, opened.duration(to: .now) >= .seconds(5) {
+                CalendarReviewPolicy.recordReading(contentID: content.id)
+            }
+            detailOpenedAt = nil
+        }
+        .sheet(isPresented: $showsShareStudio) {
+            DailyShareCardStudioSheet(
+                content: content,
+                date: (try? CalendarDate.localDate()) ?? (try! CalendarDate(year: 2026, month: 1, day: 1)),
+                source: source
+            )
+            .environment(\.locale, locale)
+        }
+        .sheet(isPresented: $showsWidgetGuide) {
+            NavigationStack {
+                WidgetSetupGuideView(guide: .homeScreen(locale: locale))
+                    .onAppear { AppAnalytics.log(.widgetGuide, source: source, option: .home) }
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button(locale.calendarText("完成", "Done")) {
+                                showsWidgetGuide = false
+                            }
+                        }
+                    }
+            }
+            .tint(CalendarPalette.vermilion)
+            .environment(\.locale, locale)
+        }
+        .overlay(alignment: .bottom) {
+            if let detailToast {
+                HStack(spacing: 10) {
+                    Text(detailToast)
+                        .font(CalendarTypography.font(.chineseBody, size: 13))
+                        .foregroundStyle(CalendarPalette.paper)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                    if detailToastShowsGuide {
+                        Button {
+                            self.detailToast = nil
+                            detailToastShowsGuide = false
+                            showsWidgetGuide = true
+                        } label: {
+                            Text(locale.calendarText("添加教程", "How to Add"))
+                                .font(CalendarTypography.font(.chineseTitle, size: 12.5))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(CalendarPalette.vermilion, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .background(CalendarPalette.ink.opacity(0.92), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .padding(.horizontal, 18)
+                .padding(.bottom, 18)
+                .transition(.opacity)
+                .allowsHitTesting(detailToastShowsGuide)
+            }
+        }
+        .task(id: detailToastRevision) {
+            guard detailToast != nil else { return }
+            let duration: Duration = detailToastShowsGuide ? .seconds(4.2) : .seconds(2.4)
+            try? await Task.sleep(for: duration)
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.16)) {
+                detailToast = nil
+                detailToastShowsGuide = false
+            }
+        }
+        .fullScreenCover(isPresented: $showsBookmarkPaywall, onDismiss: finishPendingAction) {
+            NavigationStack { detailPaywall }
+        }
+        #else
+        .sheet(isPresented: $showsBookmarkPaywall, onDismiss: finishPendingAction) {
+            NavigationStack { detailPaywall }
+        }
+        #endif
+    }
+
+    private var detailActionStrip: some View {
+        HStack(spacing: 6) {
+            detailChipButton(
+                title: isBookmarked ? locale.calendarText("已收藏", "Saved") : locale.calendarText("收藏", "Save"),
+                icon: isBookmarked ? "bookmark.fill" : "bookmark",
+                active: isBookmarked,
+                action: handleBookmarkTap
+            )
+            #if os(iOS)
+            detailChipButton(
+                title: isPinnedToWidget
+                    ? locale.calendarText("已固定到小组件", "Pinned to Widget")
+                    : locale.calendarText("固定到桌面小组件", "Pin to Widget"),
+                icon: isPinnedToWidget ? "pin.fill" : "pin",
+                active: isPinnedToWidget,
+                showsLock: !settings.hasFullAccess,
+                action: handlePinTap
+            )
+            detailChipButton(
+                title: locale.calendarText("做日签", "Share Card"),
+                icon: "square.and.arrow.up",
+                active: false
+            ) {
+                AppAnalytics.log(.studioOpened, source: source)
+                showsShareStudio = true
+            }
+            #endif
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func detailChipButton(
+        title: String,
+        icon: String,
+        active: Bool,
+        showsLock: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: icon)
+                    .font(.system(size: 12, weight: .medium))
+                Text(title)
+                    .font(CalendarTypography.font(.chineseBody, size: 12.5))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                if showsLock {
+                    Image(systemName: "lock.fill")
+                        .font(.system(size: 9.5, weight: .semibold))
+                }
+            }
+            .foregroundStyle(active ? .white : CalendarPalette.vermilion)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 6)
+            .background(active ? CalendarPalette.vermilion : CalendarPalette.vermilion.opacity(0.09), in: Capsule())
+            .overlay(Capsule().strokeBorder(active ? .clear : CalendarPalette.vermilion.opacity(0.22), lineWidth: 0.8))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var detailPaywall: some View {
+        let entry: AppAnalytics.Entry = switch pendingAction {
+        case .editNote: .note
+        case .pinToWidget: .pin
+        case .bookmark, nil: .bookmark
+        }
+        let context = AppAnalytics.Paywall(scene: detailPaywallScene, entry: entry, source: source)
+        #if DEBUG
+        return V2LifetimePaywallView(context: context, onMockPurchase: {
+            settings.mockIAP = true
+            finishPendingAction()
+        })
+        #else
+        return V2LifetimePaywallView(context: context)
+        #endif
+    }
+
+    private func handleBookmarkTap() {
+        switch quoteLibrary.toggleBookmark(for: content.id, hasFullAccess: settings.hasFullAccess) {
+        case .added:
+            AppAnalytics.log(.quoteBookmarked, source: source)
+            #if os(iOS)
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            showDetailToast(locale.calendarText("已收藏到「锦囊」", "Saved to Topics"))
+            if quoteLibrary.bookmarkCount >= 2 {
+                CalendarReviewPolicy.markDelightMoment()
+            }
+            #endif
+        case .removed:
+            AppAnalytics.log(.quoteRemoved, source: source)
+            #if os(iOS)
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            let keptNote = quoteLibrary.entry(for: content.id)?.hasNote == true
+            showDetailToast(keptNote
+                ? locale.calendarText("已取消收藏，批注已保留", "Removed from Saved · Note kept")
+                : locale.calendarText("已取消收藏", "Removed from Saved"))
+            #endif
+        case .requiresFullAccess:
+            detailPaywallScene = .bookmarkLimit
+            pendingAction = .bookmark
+            showsBookmarkPaywall = true
+        }
+    }
+
+    #if os(iOS)
+    private func showDetailToast(_ message: String, showsGuide: Bool = false) {
+        detailToast = message
+        detailToastShowsGuide = showsGuide
+        detailToastRevision += 1
+    }
+
+    private func confirmPinWithWidgetCheck() {
+        settings.setPinnedWidgetContent(content.id, source: source)
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        let currentLocale = locale
+        WidgetCenter.shared.getCurrentConfigurations { result in
+            let hasDesktopWidget: Bool
+            if case .success(let widgets) = result {
+                hasDesktopWidget = widgets.contains { $0.kind == DesktopWidgetDisplayPreferences.widgetKind }
+            } else {
+                hasDesktopWidget = true
+            }
+            Task { @MainActor in
+                if hasDesktopWidget {
+                    CalendarReviewPolicy.markDelightMoment()
+                    showDetailToast(currentLocale.calendarText(
+                        "已固定为小组件常驻画句，日期仍每日更新",
+                        "Pinned to Home Screen widget · Date updates daily"
+                    ))
+                } else {
+                    showDetailToast(
+                        currentLocale.calendarText(
+                            "已固定！回桌面添加小组件即可显示",
+                            "Pinned! Add the Home Screen widget to display it"
+                        ),
+                        showsGuide: true
+                    )
+                }
+            }
+        }
+    }
+
+    private func handlePinTap() {
+        if !settings.hasFullAccess {
+            detailPaywallScene = .widgetPin
+            pendingAction = .pinToWidget
+            showsBookmarkPaywall = true
+            return
+        }
+        if isPinnedToWidget {
+            settings.setPinnedWidgetContent(nil, source: source)
+            showDetailToast(locale.calendarText("已取消固定，小组件恢复每日更新", "Unpinned · Widget resumes daily updates"))
+        } else {
+            confirmPinWithWidgetCheck()
+        }
+    }
+    #endif
+
+    private func handleEditNoteTap() {
+        if quoteLibrary.canEditNote(for: content.id, hasFullAccess: settings.hasFullAccess) {
+            showsNoteEditor = true
+        } else {
+            detailPaywallScene = .bookmarkLimit
+            pendingAction = .editNote
+            showsBookmarkPaywall = true
+        }
+    }
+
+    private func handleDeleteNote() {
+        guard quoteLibrary.entry(for: content.id)?.hasNote == true else { return }
+        quoteLibrary.deleteNote(for: content.id)
+        AppAnalytics.log(.noteCleared, source: source)
+        #if os(iOS)
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        showDetailToast(locale.calendarText("已删除批注", "Note deleted"))
+        #endif
+    }
+
+    private func finishPendingAction() {
+        let action = pendingAction
+        pendingAction = nil
+        guard settings.hasFullAccess, let action else { return }
+        switch action {
+        case .bookmark:
+            if !quoteLibrary.isBookmarked(content.id) {
+                quoteLibrary.toggleBookmark(for: content.id, hasFullAccess: true)
+                AppAnalytics.log(.quoteBookmarked, source: source)
+            }
+        case .editNote:
+            showsNoteEditor = true
+        case .pinToWidget:
+            #if os(iOS)
+            confirmPinWithWidgetCheck()
+            #else
+            settings.setPinnedWidgetContent(content.id, source: source)
+            #endif
+        }
     }
 
     private var visibleEditorialSections: [EditorialSection] {
@@ -725,6 +1234,216 @@ struct TodayDetailCard: View {
                 $0.kind != .originalContext || !content.sourceFragments.isEmpty
             }
             .sorted { $0.displayOrder < $1.displayOrder }
+    }
+}
+
+private struct DetailReflectionSection: View {
+    @Environment(\.locale) private var locale
+    let note: String
+    let updatedAt: Date?
+    let isLocked: Bool
+    let onEdit: () -> Void
+    let onDelete: () -> Void
+    @State private var confirmsDelete = false
+    @ScaledMetric(relativeTo: .body) private var bodySize = 15.0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 9) {
+                Rectangle()
+                    .fill(CalendarPalette.vermilion)
+                    .frame(width: 4, height: 21)
+                Text(locale.calendarText("我的感悟批注", "My Reflections"))
+                    .font(CalendarTypography.font(.chineseTitle, size: bodySize + 3))
+                    .foregroundStyle(CalendarPalette.vermilion)
+                Spacer()
+                if !note.isEmpty {
+                    Button {
+                        confirmsDelete = true
+                    } label: {
+                        HStack(spacing: 3) {
+                            Image(systemName: "trash")
+                                .font(.system(size: 12, weight: .medium))
+                            Text(locale.calendarText("删除", "Delete"))
+                                .font(CalendarTypography.font(.chineseBody, size: 13))
+                        }
+                        .foregroundStyle(CalendarPalette.secondaryInk)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(CalendarPalette.paperEdge.opacity(0.22), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(locale.calendarText("删除批注", "Delete note"))
+                }
+                Button(action: onEdit) {
+                    HStack(spacing: 4) {
+                        if isLocked {
+                            Image(systemName: "lock.fill")
+                                .font(.system(size: 11, weight: .medium))
+                        } else {
+                            Image(systemName: note.isEmpty ? "square.and.pencil" : "pencil")
+                                .font(.system(size: 13, weight: .medium))
+                        }
+                        Text(note.isEmpty
+                             ? locale.calendarText("写批注", "Add Note")
+                             : locale.calendarText("编辑", "Edit"))
+                            .font(CalendarTypography.font(.chineseBody, size: 13))
+                    }
+                    .foregroundStyle(CalendarPalette.vermilion)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(CalendarPalette.vermilion.opacity(0.09), in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+            .alert(
+                locale.calendarText("删除这条感悟批注？", "Delete this reflection?"),
+                isPresented: $confirmsDelete
+            ) {
+                Button(locale.calendarText("取消", "Cancel"), role: .cancel) {}
+                Button(locale.calendarText("删除", "Delete"), role: .destructive) {
+                    onDelete()
+                }
+            } message: {
+                Text(locale.calendarText("删除后无法恢复，收藏状态不受影响。", "This note cannot be recovered. Your bookmark status won’t change."))
+            }
+
+            Button(action: onEdit) {
+                if note.isEmpty {
+                    HStack(spacing: 8) {
+                        Image(systemName: isLocked ? "lock.fill" : "pencil.line")
+                            .font(.system(size: 14))
+                            .foregroundStyle(CalendarPalette.secondaryInk.opacity(0.7))
+                        Text(isLocked
+                             ? locale.calendarText("已达免费 3 篇收藏上限，永久解锁可无限收藏并写批注", "Free limit reached. Unlock for life to save more notes.")
+                             : locale.calendarText("记录这一刻的思考与启发…", "Jot down a thought or takeaway…"))
+                            .font(CalendarTypography.font(locale.calendarIsChinese ? .chineseBody : .englishQuote, size: bodySize - 1))
+                            .foregroundStyle(CalendarPalette.secondaryInk.opacity(0.78))
+                            .multilineTextAlignment(.leading)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(CalendarPalette.appBackground.opacity(0.55), in: RoundedRectangle(cornerRadius: 8))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(CalendarPalette.paperEdge.opacity(0.85), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                    )
+                } else {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(note)
+                            .font(CalendarTypography.font(locale.calendarIsChinese ? .chineseBody : .englishQuote, size: bodySize))
+                            .foregroundStyle(CalendarPalette.ink)
+                            .lineSpacing(6)
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        if let updatedAt {
+                            Text(updatedAt.formatted(date: .abbreviated, time: .shortened))
+                                .font(CalendarTypography.font(.chineseBody, size: 12))
+                                .foregroundStyle(CalendarPalette.secondaryInk.opacity(0.7))
+                        }
+                    }
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(CalendarPalette.vermilion.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
+                    .overlay(alignment: .leading) {
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(CalendarPalette.vermilion.opacity(0.75))
+                            .frame(width: 3)
+                            .padding(.vertical, 8)
+                            .padding(.leading, 4)
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.vertical, 14)
+    }
+}
+
+struct QuoteNoteEditorSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
+    let quote: String
+    @State private var draft: String
+    let onSave: (String) -> Void
+    @FocusState private var isEditorFocused: Bool
+
+    init(quote: String, initialNote: String, onSave: @escaping (String) -> Void) {
+        self.quote = quote
+        _draft = State(initialValue: initialNote)
+        self.onSave = onSave
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("「\(quote)」")
+                    .font(CalendarTypography.font(locale.calendarIsChinese ? .chineseQuote : .englishQuote, size: 15))
+                    .foregroundStyle(CalendarPalette.secondaryInk)
+                    .lineSpacing(4)
+                    .lineLimit(3)
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(CalendarPalette.paper, in: RoundedRectangle(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(CalendarPalette.paperEdge.opacity(0.5), lineWidth: 0.8))
+
+                ZStack(alignment: .topLeading) {
+                    TextEditor(text: $draft)
+                        .font(CalendarTypography.font(locale.calendarIsChinese ? .chineseBody : .englishQuote, size: 16))
+                        .foregroundStyle(CalendarPalette.ink)
+                        .scrollContentBackground(.hidden)
+                        .padding(10)
+                        .focused($isEditorFocused)
+                    if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Text(locale.calendarText("写下结合工作、学习或生活的感悟…", "Write your reflection on work, study, or life…"))
+                            .font(CalendarTypography.font(locale.calendarIsChinese ? .chineseBody : .englishQuote, size: 16))
+                            .foregroundStyle(CalendarPalette.secondaryInk.opacity(0.5))
+                            .padding(.horizontal, 15)
+                            .padding(.vertical, 18)
+                            .allowsHitTesting(false)
+                    }
+                }
+                .frame(minHeight: 180, maxHeight: .infinity)
+                .background(CalendarPalette.paper, in: RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(CalendarPalette.vermilion.opacity(0.28), lineWidth: 1))
+
+                if !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Button(role: .destructive) {
+                        draft = ""
+                    } label: {
+                        Label(locale.calendarText("清空批注", "Clear Note"), systemImage: "trash")
+                            .font(CalendarTypography.font(.chineseBody, size: 14))
+                    }
+                }
+            }
+            .padding(18)
+            .background(CalendarPalette.appBackground.ignoresSafeArea())
+            .navigationTitle(locale.calendarText("感悟批注", "Reflection"))
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(locale.calendarText("取消", "Cancel")) { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(locale.calendarText("保存", "Save")) {
+                        onSave(draft)
+                        dismiss()
+                    }
+                    .fontWeight(.semibold)
+                }
+            }
+            .tint(CalendarPalette.vermilion)
+            .onAppear { isEditorFocused = true }
+        }
+        #if os(iOS)
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        #else
+        .frame(minWidth: 420, minHeight: 360)
+        #endif
     }
 }
 
@@ -1014,6 +1733,11 @@ private extension EditorialSectionKind {
 @MainActor
 enum CalendarReviewPolicy {
     private static let defaults = UserDefaults.standard
+    private static let delightPendingKey = "review.delightPending"
+    private static let readPackIDsKey = "review.readPackIDs"
+    private static let versionRequestCountKey = "review.versionRequestCount"
+    private static let cooldownSeconds: TimeInterval = 14 * 86400
+    private static let maxRequestsPerVersion = 2
 
     private static func recordDay(_ key: String, limit: Int, now: Date) {
         let day = Calendar(identifier: .gregorian).dateComponents(in: .current, from: now)
@@ -1031,22 +1755,70 @@ enum CalendarReviewPolicy {
         recordDay("review.visitDays", limit: 3, now: now)
     }
 
-    static func recordReading(now: Date = .now) {
+    static func recordReading(contentID: String? = nil, now: Date = .now) {
         recordDay("review.readingDays", limit: 2, now: now)
+        guard let contentID, !contentID.isEmpty else { return }
+        var ids = defaults.stringArray(forKey: readPackIDsKey) ?? []
+        if !ids.contains(contentID), ids.count < 5 {
+            ids.append(contentID)
+            defaults.set(ids, forKey: readPackIDsKey)
+        }
+    }
+
+    static func markDelightMoment() {
+        defaults.set(true, forKey: delightPendingKey)
+    }
+
+    static var hasPendingDelightMoment: Bool {
+        defaults.bool(forKey: delightPendingKey)
+    }
+
+    private static func canClaimInCurrentVersion(now: Date) -> String? {
+        guard let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String else {
+            return nil
+        }
+        let lastVersion = defaults.string(forKey: "review.lastVersion")
+        let countInVersion = (lastVersion == version) ? defaults.integer(forKey: versionRequestCountKey) : 0
+        guard countInVersion < maxRequestsPerVersion else { return nil }
+        if let last = defaults.object(forKey: "review.lastRequest") as? Date,
+           now.timeIntervalSince(last) < cooldownSeconds { return nil }
+        return version
+    }
+
+    private static func commitClaim(version: String, now: Date) {
+        let lastVersion = defaults.string(forKey: "review.lastVersion")
+        let nextCount = (lastVersion == version) ? defaults.integer(forKey: versionRequestCountKey) + 1 : 1
+        defaults.set(false, forKey: delightPendingKey)
+        defaults.set(now, forKey: "review.lastRequest")
+        defaults.set(version, forKey: "review.lastVersion")
+        defaults.set(nextCount, forKey: versionRequestCountKey)
+    }
+
+    static func claimDelightRequest(now: Date = .now) -> Bool {
+        guard hasPendingDelightMoment else { return false }
+        defaults.set(false, forKey: delightPendingKey)
+        guard let version = canClaimInCurrentVersion(now: now) else { return false }
+        commitClaim(version: version, now: now)
+        return true
     }
 
     static func claimRequest(now: Date = .now) -> Bool {
-        guard let first = defaults.object(forKey: "review.firstVisit") as? Date,
-              now.timeIntervalSince(first) >= 7 * 86400,
-              defaults.stringArray(forKey: "review.visitDays")?.count == 3,
-              defaults.stringArray(forKey: "review.readingDays")?.count == 2,
-              let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
-              version != defaults.string(forKey: "review.lastVersion") else { return false }
-        if let last = defaults.object(forKey: "review.lastRequest") as? Date,
-           now.timeIntervalSince(last) < 180 * 86400 { return false }
-        defaults.set(now, forKey: "review.lastRequest")
-        defaults.set(version, forKey: "review.lastVersion")
+        let readPacks = defaults.stringArray(forKey: readPackIDsKey)?.count ?? 0
+        let firstDayDeepReader = readPacks >= 2
+        let returningReader: Bool = {
+            guard let first = defaults.object(forKey: "review.firstVisit") as? Date else { return false }
+            return now.timeIntervalSince(first) >= 86400
+                && (defaults.stringArray(forKey: "review.visitDays")?.count ?? 0) >= 2
+                && (defaults.stringArray(forKey: "review.readingDays")?.count ?? 0) >= 1
+        }()
+        guard (firstDayDeepReader || returningReader),
+              let version = canClaimInCurrentVersion(now: now) else { return false }
+        commitClaim(version: version, now: now)
         return true
+    }
+
+    static func claimIfEligible(now: Date = .now) -> Bool {
+        claimDelightRequest(now: now) || claimRequest(now: now)
     }
 }
 #endif

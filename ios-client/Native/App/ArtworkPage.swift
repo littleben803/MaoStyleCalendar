@@ -22,6 +22,7 @@ struct ArtworkPageSurface: View {
     var showsSolarTerm = false
     var imageOverride: (() -> UIImage?)? = nil
     var artworkEdgeFade: LinearGradient? = nil
+    var wallpaperQuote: WallpaperQuoteLayout? = nil
 
     var body: some View {
         GeometryReader { geometry in
@@ -61,7 +62,7 @@ struct ArtworkPageSurface: View {
             if showsSolarTerm, locale.calendarIsChinese,
                let lunar = ArtworkLunarDate.text(year: date.year, month: date.month, day: date.day) {
                 let term = ArtworkSolarTerm.name(year: date.year, month: date.month, day: date.day)
-                parts.append(term.map { "\(lunar) · \($0)" } ?? lunar)
+                parts.append(locale.calendarChinese(term.map { "\(lunar) · \($0)" } ?? lunar))
             }
         }
         parts.append(showsQuote ? sample.localizedAccessibleQuote(locale: locale)
@@ -70,7 +71,7 @@ struct ArtworkPageSurface: View {
     }
 
     @ViewBuilder private func quote(width: CGFloat, height: CGFloat) -> some View {
-        let size = width * sample.fontSize
+        let size = wallpaperQuote?.fontSize ?? width * sample.fontSize
         if !locale.calendarIsChinese {
             let placement = EnglishArtworkLayout.placement(page: sample, height: height, hasDate: date != nil,
                                                             isThumbnail: isThumbnail)
@@ -86,28 +87,32 @@ struct ArtworkPageSurface: View {
             .offset(x: placement.rect.minX, y: placement.rect.minY)
         } else if sample.direction == "horizontal" {
             ForEach(Array(sample.segments.enumerated()), id: \.offset) { index, line in
-                Text(line)
+                let origin = wallpaperQuote?.lines[index].origin ?? CGPoint(
+                    x: width * sample.x, y: height * (sample.y + Double(index) * sample.step))
+                Text(locale.calendarChinese(line))
                     .font(CalendarTypography.font(.chineseQuote, size: size))
                     .foregroundStyle(artworkColor(sample.quoteColor))
                     .fixedSize()
-                    .offset(x: width * sample.x, y: height * (sample.y + Double(index) * sample.step))
+                    .offset(x: origin.x, y: origin.y)
             }
         } else {
             ForEach(Array(sample.segments.enumerated()), id: \.offset) { column, segment in
+                let origin = wallpaperQuote?.lines[column].origin ?? CGPoint(
+                    x: width * (sample.x - Double(column) * sample.columnSpacing) - size / 2, y: height * sample.y)
+                let displaySegment = locale.calendarChinese(segment)
                 VStack(spacing: 0) {
-                    ForEach(Array(segment.enumerated()), id: \.offset) { _, character in
+                    ForEach(Array(displaySegment.enumerated()), id: \.offset) { _, character in
                         if character == "。", sample.punctuationExtraGap > 0 {
                             Color.clear.frame(height: size * sample.punctuationExtraGap)
                         }
                         Text(verticalGlyph(character))
                             .font(CalendarTypography.font(.chineseQuote, size: size))
                             .foregroundStyle(artworkColor(sample.quoteColor))
-                            .frame(width: size, height: width * sample.step, alignment: .top)
+                            .frame(width: size, height: wallpaperQuote?.advance ?? width * sample.step, alignment: .top)
                     }
                 }
                 .fixedSize()
-                .offset(x: width * (sample.x - Double(column) * sample.columnSpacing) - size / 2,
-                        y: height * sample.y)
+                .offset(x: origin.x, y: origin.y)
             }
         }
     }

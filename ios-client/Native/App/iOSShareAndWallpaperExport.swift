@@ -10,13 +10,17 @@ struct ShareRequest: Identifiable {
 
 struct ActivityShareSheet: UIViewControllerRepresentable {
     let activityItems: [Any]
-    let onSaveToPhotos: () -> Void
+    var onSaveToPhotos: () -> Void = {}
+    var onCompleted: ((UIActivity.ActivityType?) -> Void)? = nil
 
     func makeUIViewController(context: Context) -> UIActivityViewController {
         let controller = UIActivityViewController(activityItems: activityItems, applicationActivities: nil)
         controller.completionWithItemsHandler = { activity, completed, _, error in
-            guard activity == .saveToCameraRoll, completed, error == nil else { return }
-            onSaveToPhotos()
+            guard completed, error == nil else { return }
+            if activity == .saveToCameraRoll {
+                onSaveToPhotos()
+            }
+            onCompleted?(activity)
         }
         return controller
     }
@@ -98,6 +102,49 @@ enum WallpaperExporter {
     static var portraitPixelSize: CGSize {
         let native = UIScreen.main.nativeBounds.size
         return CGSize(width: min(native.width, native.height), height: max(native.width, native.height))
+    }
+}
+
+@MainActor
+enum DailyShareCardExporter {
+    static func export(
+        content: DailyContentPack,
+        date: CalendarDate,
+        template: ShareCardTemplate = .classicRing,
+        hidesWatermark: Bool = false,
+        personalNote: String? = nil,
+        locale: Locale = .current
+    ) throws -> URL {
+        let canvasSize = CGSize(width: template.canvasWidth, height: template.canvasHeight)
+        let page = DailyArtworkCatalog.page(contentID: content.id)
+        let image = page.flatMap { ArtworkPageImages.image($0) }
+        let canvas = DailyShareCardCanvas(
+            page: page,
+            image: image,
+            content: content,
+            date: date,
+            template: template,
+            hidesWatermark: hidesWatermark,
+            personalNote: personalNote
+        )
+        .environment(\.locale, locale)
+        .frame(width: canvasSize.width, height: canvasSize.height)
+
+        let renderer = ImageRenderer(content: canvas)
+        renderer.proposedSize = ProposedViewSize(canvasSize)
+        renderer.scale = 1
+        renderer.isOpaque = true
+
+        guard let rendered = renderer.uiImage else {
+            throw WallpaperExportError.renderingFailed
+        }
+        guard let data = rendered.jpegData(compressionQuality: 0.90) else {
+            throw WallpaperExportError.jpegEncodingFailed
+        }
+        let filename = String(format: "maostyle-card-%04d-%02d-%02d-%@.jpg", date.year, date.month, date.day, template.rawValue)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(filename, isDirectory: false)
+        try data.write(to: url, options: .atomic)
+        return url
     }
 }
 

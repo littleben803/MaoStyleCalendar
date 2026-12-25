@@ -5,20 +5,63 @@ struct FullAccessBenefit: Identifiable {
     let chinese: String
     let english: String
     let icon: String
-    var id: String { icon }
+    var id: String { chinese }
 
     static let all = [
         FullAccessBenefit(chinese: "所有插画和语录自由翻阅", english: "Browse all illustrations and quotes", icon: "open-book"),
-        FullAccessBenefit(chinese: "桌面小组件插画每日更新", english: "Daily artwork updates for Home Screen widgets", icon: "calendar-grid"),
-        FullAccessBenefit(chinese: "桌面小组件自定义显示", english: "Customize Home Screen widget display", icon: "settings"),
-        FullAccessBenefit(chinese: "所有壁纸自由浏览", english: "Browse all wallpapers", icon: "wallpaper"),
-        FullAccessBenefit(chinese: "自定义壁纸排版方式", english: "Choose your wallpaper layout", icon: "grid"),
-        FullAccessBenefit(chinese: "所有壁纸高清导出和分享", english: "Export and share all wallpapers in HD", icon: "share")
+        FullAccessBenefit(chinese: "6 大专题锦囊与全文搜索", english: "All 6 topic guides and full-text search", icon: "annual-books"),
+        FullAccessBenefit(chinese: "无限语录收藏与感悟批注", english: "Unlimited saved quotes and reflections", icon: "calendar"),
+        FullAccessBenefit(chinese: "桌面小组件每日换画、语录与单页钉选", english: "Daily widget art, quotes & pinned favorites", icon: "calendar-grid"),
+        FullAccessBenefit(chinese: "4 套复古日签模板与无水印分享", english: "4 vintage share card templates, watermark-free", icon: "share"),
+        FullAccessBenefit(chinese: "所有壁纸浏览、排版与高清导出", english: "All 365 wallpapers, layouts & HD export", icon: "wallpaper"),
+        FullAccessBenefit(chinese: "4 套东方复古主题 App 图标", english: "4 vintage collector App Icons", icon: "grid")
     ]
 }
 
+struct FullAccessBenefitRow: View {
+    @EnvironmentObject private var settings: AppSettingsLibrary
+    let item: FullAccessBenefit
+    var fontSize: CGFloat = 16
+    var compact = false
+
+    var body: some View {
+        HStack(spacing: compact ? 12 : 16) {
+            Image("CalendarIcon-\(item.icon)-Candidate")
+                .renderingMode(.template)
+                .resizable().scaledToFit()
+                .frame(width: compact ? 26 : 30, height: compact ? 30 : 34)
+                .foregroundStyle(CalendarPalette.vermilion)
+                .accessibilityHidden(true)
+            Rectangle().fill(CalendarPalette.secondaryInk.opacity(0.55))
+                .frame(width: 0.5, height: compact ? 22 : 26)
+                .accessibilityHidden(true)
+            Text(settings.text(item.chinese, item.english))
+                .font(CalendarTypography.font(settings.isChinese ? .chineseTitle : .englishQuote, size: fontSize))
+                .foregroundStyle(CalendarPalette.ink)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
 #if os(iOS)
+import CalendarCore
 import UIKit
+
+private enum OnboardingStep: Int, CaseIterable {
+    case widgets, today, topics, wallpaper, fullAccess
+
+    var analyticsStep: AppAnalytics.Option {
+        switch self {
+        case .widgets: .widgets
+        case .today: .today
+        case .topics: .topics
+        case .wallpaper: .wallpaper
+        case .fullAccess: .fullAccess
+        }
+    }
+}
 
 struct OnboardingView: View {
     @EnvironmentObject private var settings: AppSettingsLibrary
@@ -27,14 +70,15 @@ struct OnboardingView: View {
     @ScaledMetric(relativeTo: .largeTitle) private var headingSize: CGFloat = 42
     @ScaledMetric(relativeTo: .body) private var navigationSize: CGFloat = 17
     @ScaledMetric(relativeTo: .body) private var modeSize: CGFloat = 16
-    @State private var page: Int
+    @State private var page: OnboardingStep
+    @State private var recordedExit = false
     @State private var artworkOnly = false
     @State private var todayDetailInFront = false
     let onPresented: () -> Void
     let onFinished: () -> Void
 
     init(initialPage: Int = 0, onPresented: @escaping () -> Void, onFinished: @escaping () -> Void) {
-        _page = State(initialValue: min(3, max(0, initialPage)))
+        _page = State(initialValue: OnboardingStep(rawValue: max(0, initialPage)) ?? .fullAccess)
         #if DEBUG
         _todayDetailInFront = State(initialValue: ProcessInfo.processInfo.arguments.contains("--review-onboarding-detail-front"))
         #endif
@@ -42,27 +86,27 @@ struct OnboardingView: View {
         self.onFinished = onFinished
     }
 
-    private var isChinese: Bool { settings.languageCode == "zh-Hans" }
+    private var isChinese: Bool { settings.isChinese }
     private var canLeave: Bool { !settings.isStoreOperationInProgress || settings.isRestoringFullAccess }
     var body: some View {
         NavigationStack {
             GeometryReader { geometry in
                 VStack(spacing: 0) {
                     navigation
-                    if page == 3 {
-                        OnboardingFullAccessPage(onFinished: onFinished)
+                    if page == .fullAccess {
+                        OnboardingFullAccessPage(onFinished: finish)
                             .contentShape(Rectangle())
                             .simultaneousGesture(DragGesture(minimumDistance: 35).onEnded { value in
                                 guard value.translation.width > 35,
                                       value.translation.width > abs(value.translation.height) * 1.4 else { return }
-                                move(to: 2)
+                                move(by: -1)
                             })
                     } else {
                         portraitIntroduction(in: geometry.size)
                             .id("\(page)-\(settings.languageCode)")
                     }
                 }
-                .frame(maxWidth: 560)
+                .frame(maxWidth: FullAccessButton.containerWidth)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .background { OnboardingPaper() }
@@ -72,10 +116,18 @@ struct OnboardingView: View {
         .preferredColorScheme(.light)
         .environment(\.locale, Locale(identifier: settings.languageCode))
         .onAppear(perform: onPresented)
-        .onChange(of: page) { _, _ in todayDetailInFront = false }
+        .onChange(of: page, initial: true) { previous, current in
+            if previous != current { todayDetailInFront = false }
+            AppAnalytics.log(.onboardingStep, source: .onboarding, step: current.analyticsStep)
+            if current == .fullAccess {
+                AppAnalytics.log(.paywallViewed, hasAccess: settings.hasFullAccess, paywall: .onboarding)
+            } else if previous == .fullAccess {
+                AppAnalytics.log(.paywallClosed, option: .back, paywall: .onboarding)
+            }
+        }
         #if DEBUG
         .task(id: page) {
-            guard page == 2, ProcessInfo.processInfo.arguments.contains("--review-onboarding-wallpaper-switch") else { return }
+            guard page == .wallpaper, ProcessInfo.processInfo.arguments.contains("--review-onboarding-wallpaper-switch") else { return }
             do {
                 try await Task.sleep(for: .seconds(3))
                 guard !Task.isCancelled else { return }
@@ -90,15 +142,15 @@ struct OnboardingView: View {
 
     private var navigation: some View {
         HStack {
-            Button { move(to: page - 1) } label: {
+            Button { move(by: -1) } label: {
                 Image(systemName: "chevron.left").frame(width: 44, height: 44)
             }
-            .opacity(page == 0 ? 0 : 1)
-            .disabled(page == 0 || !canLeave)
+            .opacity(page == .widgets ? 0 : 1)
+            .disabled(page == .widgets || !canLeave)
             .accessibilityLabel(settings.text("上一页", "Previous Page"))
             .accessibilityIdentifier("onboarding.back")
             Spacer()
-            Button(settings.text("跳过", "Skip"), action: onFinished)
+            Button(settings.text("跳过", "Skip")) { finish(.skip) }
                 .font(CalendarTypography.font(isChinese ? .chineseBody : .englishQuote, size: navigationSize))
                 .frame(minWidth: 64, minHeight: 44)
                 .disabled(!canLeave)
@@ -115,8 +167,7 @@ struct OnboardingView: View {
         ScrollView {
             VStack(spacing: 12) {
                 heading()
-                hero
-                    .frame(height: heroHeight(in: size))
+                hero(in: size)
             }
             .padding(.horizontal, 12)
             .padding(.bottom, 8)
@@ -125,7 +176,7 @@ struct OnboardingView: View {
         .scrollIndicators(.hidden)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 15) {
-                if page == 2 { wallpaperModes() }
+                if page == .wallpaper { wallpaperModes() }
                 OnboardingProgress(page: page)
                 nextButton
             }
@@ -136,35 +187,43 @@ struct OnboardingView: View {
         }
     }
 
-    private var hero: some View {
-        OnboardingHero(page: page, language: isChinese ? "zh" : "en", artworkOnly: artworkOnly,
-                       detailInFront: $todayDetailInFront)
+    private func hero(in size: CGSize) -> some View {
+        Group {
+            if page == .topics {
+                OnboardingTopicsPreview(availableHeight: heroHeight(in: size) - 36)
+            } else {
+                OnboardingHero(page: page, language: isChinese ? "zh" : "en", artworkOnly: artworkOnly,
+                               detailInFront: $todayDetailInFront)
+                    .frame(height: heroHeight(in: size))
+            }
+        }
             .contentShape(Rectangle())
             .accessibilityLabel(heroDescription)
-            .accessibilityElement(children: page == 1 ? .contain : .ignore)
+            .accessibilityElement(children: page == .today || page == .topics ? .contain : .ignore)
             .simultaneousGesture(DragGesture(minimumDistance: 35).onEnded { value in
                 guard abs(value.translation.width) > abs(value.translation.height) * 1.4 else { return }
-                move(to: page + (value.translation.width < 0 ? 1 : -1))
+                move(by: value.translation.width < 0 ? 1 : -1)
             })
-            .accessibilityAction(named: Text(settings.text("下一页", "Next Page"))) { move(to: page + 1) }
+            .accessibilityAction(named: Text(settings.text("下一页", "Next Page"))) { move(by: 1) }
     }
 
     private var nextButton: some View {
-        Button(settings.text("继续", "Next")) { move(to: page + 1) }
+        Button(settings.text("继续", "Next")) { move(by: 1) }
             .buttonStyle(OnboardingPrimaryButton())
             .accessibilityIdentifier("onboarding.next")
     }
 
     private func heading() -> some View {
-        let titles = [
-            ("把值得读的话", "放在桌面", "Worth reading", "Within reach"),
-            ("每天一页", "值得细读", "A page a day", "Worth exploring"),
-            ("把喜欢的一页", "留在屏幕上", "Your favorite page", "On your screen")
-        ]
-        let title = titles[page]
+        let title: (String, String, String, String) = switch page {
+        case .widgets: ("把值得读的话", "放在桌面", "Worth reading", "Within reach")
+        case .today: ("每天一页", "值得细读", "A page a day", "Worth exploring")
+        case .topics: ("遇到难题", "翻翻锦囊", "Need a fresh take?", "Explore Topics")
+        case .wallpaper: ("把喜欢的一页", "留在屏幕上", "Your favorite page", "On your screen")
+        case .fullAccess: ("解锁", "完整日历", "Unlock", "Your full calendar")
+        }
         return VStack(spacing: 2) {
-            Text(isChinese ? title.0 : title.2).foregroundStyle(CalendarPalette.ink)
-            Text(isChinese ? title.1 : title.3).foregroundStyle(CalendarPalette.vermilion)
+            Text(settings.text(title.0, title.2)).foregroundStyle(CalendarPalette.ink)
+            Text(settings.text(title.1, title.3)).foregroundStyle(CalendarPalette.vermilion)
         }
         .font(CalendarTypography.font(isChinese ? .chineseTitle : .englishTitle,
                                       size: headingSize * (isChinese ? 1 : 0.83)))
@@ -177,7 +236,7 @@ struct OnboardingView: View {
 
     private func heroHeight(in size: CGSize) -> CGFloat {
         if dynamicTypeSize.isAccessibilitySize { return min(340, size.width * 1.15) }
-        let available = size.height - 44 - 120 - (page == 2 ? 72 : 0) - 124
+        let available = size.height - 44 - 120 - (page == .wallpaper ? 72 : 0) - 124
         return max(240, min(size.width * 1.38, available))
     }
 
@@ -216,23 +275,98 @@ struct OnboardingView: View {
 
     private var heroDescription: String {
         switch page {
-        case 0: settings.text("多种尺寸的插画语录桌面小组件", "Illustrated quote widgets in different sizes")
-        case 1: settings.text("铜环纸页日历与语录详解", "A paper calendar with a copper ring and quote details")
-        default: settings.text("带语录的锁屏壁纸与仅插画的主屏壁纸", "A Lock Screen wallpaper with a quote and an artwork-only Home Screen wallpaper")
+        case .widgets: settings.text("多种尺寸的插画语录桌面小组件", "Illustrated quote widgets in different sizes")
+        case .today: settings.text("铜环纸页日历与语录详解", "A paper calendar with a copper ring and quote details")
+        case .topics: settings.text("六大专题锦囊", "Six topic guides")
+        case .fullAccess: settings.text("永久解锁", "Unlock for Life")
+        case .wallpaper: settings.text("带语录的锁屏壁纸与仅插画的主屏壁纸", "A Lock Screen wallpaper with a quote and an artwork-only Home Screen wallpaper")
         }
     }
 
-    private func move(to next: Int) {
-        guard (0...3).contains(next), canLeave else { return }
-        if next == 2 {
+    private func finish(_ reason: AppAnalytics.Option) {
+        if !recordedExit {
+            recordedExit = true
+            AppAnalytics.log(.onboardingExit, source: .onboarding, option: reason, step: page.analyticsStep)
+            if page == .fullAccess && reason != .unlocked {
+                AppAnalytics.log(.paywallClosed, option: reason, paywall: .onboarding)
+            }
+        }
+        onFinished()
+    }
+
+    private func move(by offset: Int) {
+        guard canLeave, let next = OnboardingStep(rawValue: page.rawValue + offset) else { return }
+        if next == .wallpaper {
             withTransaction(Transaction(animation: nil)) { artworkOnly = false }
         }
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) { page = next }
     }
 }
 
+private struct OnboardingTopicsPreview: View {
+    @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .headline) private var titleSize: CGFloat = 20
+    let availableHeight: CGFloat
+
+    var body: some View {
+        let topics = QuoteTopic.allCases
+        let rowHeight = max(60, (availableHeight - 52 - CGFloat(topics.count - 1) * 8) / CGFloat(topics.count))
+        VStack(spacing: 18) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 20) { features }.fixedSize()
+                VStack(spacing: 6) { features }
+            }
+            .font(.subheadline)
+            .foregroundStyle(CalendarPalette.secondaryInk)
+            VStack(spacing: 8) {
+                ForEach(Array(topics.enumerated()), id: \.element.id) { index, topic in
+                    banner(topic, height: rowHeight)
+                        .modifier(OnboardingEntrance(delay: 0.07 * Double(index), initialX: 16))
+                }
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.bottom, 8)
+        .accessibilityIdentifier("onboarding.topics")
+    }
+
+    @ViewBuilder private var features: some View {
+        Label(locale.calendarText("全文搜索", "Search"), systemImage: "magnifyingglass")
+        Label(locale.calendarText("收藏语录", "Save"), systemImage: "bookmark")
+        Label(locale.calendarText("随手批注", "Annotate"), systemImage: "pencil.line")
+    }
+
+    private func banner(_ topic: QuoteTopic, height: CGFloat) -> some View {
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(topic.title(locale: locale))
+                    .font(CalendarTypography.font(locale.calendarIsChinese ? .chineseTitle : .englishTitle,
+                                                  size: titleSize * (locale.calendarIsChinese ? 1 : 0.83)))
+                    .foregroundStyle(CalendarPalette.ink)
+                Text(topic.subtitle(locale: locale))
+                    .font(.footnote)
+                    .foregroundStyle(CalendarPalette.secondaryInk)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.leading, 15)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if !dynamicTypeSize.isAccessibilitySize {
+                TopicPrint(topic: topic)
+                    .frame(width: height * (locale.calendarIsChinese ? 2.2 : 1.7), height: height,
+                           alignment: .bottomTrailing)
+                    .accessibilityHidden(true)
+            }
+        }
+        .background(topic.stock)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+}
+
 private struct OnboardingHero: View {
-    let page: Int
+    let page: OnboardingStep
     let language: String
     let artworkOnly: Bool
     @Binding var detailInFront: Bool
@@ -242,12 +376,12 @@ private struct OnboardingHero: View {
             let w = geometry.size.width
             let h = geometry.size.height
             ZStack {
-                if page == 0 {
+                if page == .widgets {
                     layer("widget-cards", width: w * 0.9, height: h * 0.96, delay: 0.2, x: 20)
                         .position(x: w * 0.61, y: h * 0.49)
                     layer("widget-phone", width: w * 0.74, height: h, delay: 0, x: 0)
                         .position(x: w * 0.34, y: h * 0.51)
-                } else if page == 1 {
+                } else if page == .today {
                     OnboardingTodayCards(language: language, detailInFront: $detailInFront)
                 } else {
                     layer("wallpaper-lock", width: w * (artworkOnly ? 0.60 : 0.66), height: h * 1.02,
@@ -435,12 +569,12 @@ private struct OnboardingEntrance: ViewModifier {
 private struct OnboardingFullAccessPage: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @EnvironmentObject private var settings: AppSettingsLibrary
-    @ScaledMetric(relativeTo: .largeTitle) private var headingSize: CGFloat = 30
-    @ScaledMetric(relativeTo: .body) private var benefitSize: CGFloat = 22
+    @ScaledMetric(relativeTo: .title) private var headingSize: CGFloat = 36
+    @ScaledMetric(relativeTo: .body) private var benefitSize: CGFloat = 16
     @State private var feedback: FullAccessResult?
     @State private var operation: Task<Void, Never>?
-    let onFinished: () -> Void
-    private var isChinese: Bool { settings.languageCode == "zh-Hans" }
+    let onFinished: (AppAnalytics.Option) -> Void
+    private var isChinese: Bool { settings.isChinese }
     private var canLeave: Bool { !settings.isStoreOperationInProgress || settings.isRestoringFullAccess }
 
     var body: some View {
@@ -455,7 +589,7 @@ private struct OnboardingFullAccessPage: View {
         }
         .task { await settings.loadFullAccessProduct() }
         .onChange(of: settings.hasFullAccess) { _, owns in
-            if owns { onFinished() }
+            if owns { onFinished(.unlocked) }
         }
         .onDisappear {
             operation?.cancel()
@@ -467,103 +601,92 @@ private struct OnboardingFullAccessPage: View {
     }
 
     private var content: some View {
-        // Fit the benefits in the space left by the localized purchase controls.
+        // Keep the purchase controls reachable even when the benefits need extra lines.
         ViewThatFits(in: .vertical) {
-            introduction(size: 22, spacing: 20)
-            introduction(size: 21, spacing: 14)
-            introduction(size: 20, spacing: 10)
-            introduction(size: 19, spacing: 8, compact: true)
-            introduction(size: 18, spacing: 5, compact: true)
-            introduction(size: 16, spacing: 3, compact: true)
+            introduction(compact: false, spacing: 12)
+            introduction(compact: true, spacing: 9)
+            introduction(compact: true, spacing: 6, fontScale: 0.9)
+            ScrollView {
+                introduction(compact: true, spacing: 9)
+            }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, FullAccessButton.horizontalInset)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func introduction(size: CGFloat, spacing: CGFloat, compact: Bool = false) -> some View {
-        VStack(spacing: compact ? 6 : 10) {
+    private func introduction(compact: Bool, spacing: CGFloat, fontScale: CGFloat = 1) -> some View {
+        VStack(spacing: compact ? 16 : 24) {
             introductionHeader(compact: compact)
-            benefits(size: min(size + 2, benefitSize * size / 22), spacing: spacing)
+            VStack(spacing: spacing) {
+                ForEach(Array(FullAccessBenefit.all.enumerated()), id: \.element.id) { index, item in
+                    FullAccessBenefitRow(item: item, fontSize: benefitSize * fontScale, compact: compact)
+                        .modifier(OnboardingEntrance(delay: 0.08 * Double(index)))
+                }
+            }
+            .padding(.horizontal, compact ? 6 : 12)
         }
+        .padding(.vertical, 8)
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    @ViewBuilder private func introductionHeader(compact: Bool) -> some View {
-        if !compact {
+    private func introductionHeader(compact: Bool) -> some View {
+        VStack(spacing: compact ? 5 : 8) {
             Image("CalendarIcon-calendar-Candidate")
                 .renderingMode(.template).resizable().scaledToFit()
                 .foregroundStyle(CalendarPalette.vermilion)
-                .frame(width: 26, height: 26)
+                .frame(width: compact ? 34 : 42, height: compact ? 34 : 42)
                 .accessibilityHidden(true)
+            (
+                Text(settings.text("解锁", "Unlock ")).foregroundColor(CalendarPalette.ink)
+                + Text(settings.text("完整日历", "Your full calendar")).foregroundColor(CalendarPalette.vermilion)
+            )
+            .font(CalendarTypography.font(isChinese ? .chineseTitle : .englishQuote,
+                                          size: headingSize * (compact ? 0.86 : 1) * (isChinese ? 1 : 0.8)))
+            .minimumScaleFactor(0.82)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
+            Text(settings.text("一次买断，永久使用", "One purchase. Yours for life."))
+                .font(CalendarTypography.font(isChinese ? .chineseTitle : .englishQuote, size: compact ? 17 : 19))
+                .foregroundStyle(CalendarPalette.secondaryInk)
         }
-        let layout = compact ? AnyLayout(HStackLayout(spacing: isChinese ? 0 : 5))
-                             : AnyLayout(VStackLayout(spacing: 2))
-        layout {
-            Text(settings.text("解锁", "Unlock")).foregroundStyle(CalendarPalette.ink)
-            Text(settings.text("完整日历", "Your full calendar")).foregroundStyle(CalendarPalette.vermilion)
-        }
-        .font(CalendarTypography.font(isChinese ? .chineseTitle : .englishTitle, size: min(headingSize, compact ? 24 : 32) * (isChinese ? 1 : 0.8)))
-        .lineLimit(1)
-        .minimumScaleFactor(0.75)
         .multilineTextAlignment(.center)
-        .fixedSize(horizontal: false, vertical: true)
-        .accessibilityAddTraits(.isHeader)
+        .padding(.horizontal, 10)
+        .padding(.vertical, compact ? 12 : 18)
+        .frame(maxWidth: .infinity)
+        .background(CalendarPalette.paper.opacity(0.55))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(CalendarPalette.vermilion, lineWidth: 1))
         .modifier(OnboardingEntrance(delay: 0))
-        Text(settings.text("一次买断，永久使用", "One purchase. Yours for life."))
-            .font(CalendarTypography.font(isChinese ? .chineseTitle : .englishQuote, size: 17))
-            .foregroundStyle(CalendarPalette.secondaryInk)
-            .multilineTextAlignment(.center)
     }
-
-
-    private func benefits(size: CGFloat, spacing: CGFloat) -> some View {
-        let iconSize = size + 10
-        return VStack(alignment: .leading, spacing: spacing) {
-            ForEach(Array(FullAccessBenefit.all.enumerated()), id: \.element.id) { index, item in
-                HStack(spacing: 12) {
-                    Image("CalendarIcon-\(item.icon)-Candidate")
-                        .renderingMode(.template).resizable().scaledToFit()
-                        .frame(width: iconSize, height: iconSize)
-                        .foregroundStyle(CalendarPalette.vermilion)
-                        .accessibilityHidden(true)
-                    Text(settings.text(item.chinese, item.english))
-                        .font(CalendarTypography.font(isChinese ? .chineseTitle : .englishQuote, size: size * (isChinese ? 1 : 0.9)))
-                        .foregroundStyle(CalendarPalette.ink)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                }
-                .modifier(OnboardingEntrance(delay: 0.08 * Double(index)))
-            }
-        }
-        .padding(.top, 4)
-    }
-
 
     private var purchaseArea: some View {
         VStack(spacing: 6) {
-            Text(settings.text("永久解锁", "Full Access"))
-                .font(CalendarTypography.font(isChinese ? .chineseBody : .englishQuote, size: 14))
+            Text(settings.text("一次买断 · 365 页经典与小组件每日插画语录", "One-time purchase · 365 pages & daily widget art and quotes"))
+                .font(CalendarTypography.font(isChinese ? .chineseBody : .englishQuote, size: 13))
                 .foregroundStyle(CalendarPalette.secondaryInk)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .minimumScaleFactor(0.85)
             Text(price)
                 .font(CalendarTypography.font(settings.fullAccessProduct == nil ? (isChinese ? .chineseBody : .englishQuote) : .date,
                                               size: settings.fullAccessProduct == nil ? 18 : 40))
                 .foregroundStyle(CalendarPalette.ink)
                 .multilineTextAlignment(.center)
                 .accessibilityIdentifier("onboarding.price")
-            Button(action: purchase) {
-                PaywallPurchaseButtonLabel(title: purchaseTitle, unlocked: settings.hasFullAccess,
-                                          isProcessing: settings.isStoreOperationInProgress)
-            }
-            .buttonStyle(PaywallPurchaseButtonStyle(emphasized: !settings.hasFullAccess &&
-                !settings.isStoreOperationInProgress &&
-                (settings.fullAccessProduct != nil || settings.isFullAccessProductUnavailable)))
+            FullAccessButton(
+                title: purchaseTitle,
+                unlocked: settings.hasFullAccess,
+                isProcessing: settings.isStoreOperationInProgress,
+                emphasized: !settings.hasFullAccess && !settings.isStoreOperationInProgress &&
+                    (settings.fullAccessProduct != nil || settings.isFullAccessProductUnavailable),
+                action: purchase
+            )
             .disabled(settings.isStoreOperationInProgress ||
                       (!settings.hasFullAccess && settings.fullAccessProduct == nil && !settings.isFullAccessProductUnavailable))
             .accessibilityIdentifier("onboarding.purchase")
             if !settings.hasFullAccess {
-                Button(settings.text("先免费使用", "Continue for Free"), action: onFinished)
-                    .font(CalendarTypography.font(isChinese ? .chineseTitle : .englishQuote, size: 21))
-                    .foregroundStyle(CalendarPalette.ink)
+                Button(settings.text("先免费使用", "Continue for Free")) { onFinished(.free) }
+                    .font(CalendarTypography.font(isChinese ? .chineseBody : .englishQuote, size: 15))
+                    .foregroundStyle(CalendarPalette.secondaryInk.opacity(0.85))
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .disabled(!canLeave)
                     .accessibilityIdentifier("onboarding.free")
@@ -575,7 +698,7 @@ private struct OnboardingFullAccessPage: View {
             .font(CalendarTypography.font(isChinese ? .chineseBody : .englishQuote, size: 12))
             .foregroundStyle(CalendarPalette.secondaryInk)
         }
-        .padding(.horizontal, verticalSizeClass == .compact ? 8 : 24)
+        .padding(.horizontal, verticalSizeClass == .compact ? 8 : FullAccessButton.horizontalInset)
         .padding(.top, 12)
         .padding(.bottom, 8)
         .background { OnboardingPaper() }
@@ -589,10 +712,10 @@ private struct OnboardingFullAccessPage: View {
             .disabled(settings.isStoreOperationInProgress)
             .accessibilityIdentifier("onboarding.restore")
         NavigationLink {
-            LegalDocumentPage(document: .purchase).toolbar(.visible, for: .navigationBar)
+            LegalDocumentPage(document: .purchase, source: .onboarding).toolbar(.visible, for: .navigationBar)
         } label: { Text(settings.text("购买协议", "Purchase Terms")).frame(minHeight: 44) }
         NavigationLink {
-            LegalDocumentPage(document: .privacy).toolbar(.visible, for: .navigationBar)
+            LegalDocumentPage(document: .privacy, source: .onboarding).toolbar(.visible, for: .navigationBar)
         } label: { Text(settings.text("隐私政策", "Privacy Policy")).frame(minHeight: 44) }
     }
 
@@ -615,12 +738,13 @@ private struct OnboardingFullAccessPage: View {
 
     private func purchase() {
         guard operation == nil, !settings.isStoreOperationInProgress else { return }
-        if settings.hasFullAccess { onFinished(); return }
+        if settings.hasFullAccess { onFinished(.unlocked); return }
         operation = Task {
             if settings.fullAccessProduct == nil {
+                AppAnalytics.log(.productRetry, paywall: .onboarding)
                 await settings.loadFullAccessProduct()
             } else {
-                handle(await settings.purchaseFullAccess())
+                handle(await settings.purchaseFullAccess(from: .onboarding))
             }
             operation = nil
         }
@@ -629,7 +753,7 @@ private struct OnboardingFullAccessPage: View {
     private func restore() {
         guard operation == nil, !settings.isStoreOperationInProgress else { return }
         operation = Task {
-            let result = await settings.restoreFullAccess()
+            let result = await settings.restoreFullAccess(from: .onboarding)
             guard !Task.isCancelled else { return }
             operation = nil
             handle(result)
@@ -638,7 +762,7 @@ private struct OnboardingFullAccessPage: View {
 
     private func handle(_ result: FullAccessResult) {
         switch result {
-        case .unlocked: onFinished()
+        case .unlocked: onFinished(.unlocked)
         case .cancelled: break
         default: feedback = result
         }
@@ -661,16 +785,16 @@ private extension FullAccessResult {
 }
 
 private struct OnboardingProgress: View {
-    let page: Int
+    let page: OnboardingStep
     var body: some View {
         HStack(spacing: 10) {
-            ForEach(0..<4) { index in
+            ForEach(OnboardingStep.allCases, id: \.self) { index in
                 Circle().fill(index == page ? CalendarPalette.vermilion : CalendarPalette.secondaryInk.opacity(0.27))
                     .frame(width: 8, height: 8)
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("\(page + 1) / 4"))
+        .accessibilityLabel(Text("\(page.rawValue + 1) / \(OnboardingStep.allCases.count)"))
     }
 }
 
@@ -680,7 +804,7 @@ private struct OnboardingPrimaryButton: ButtonStyle {
     @ScaledMetric(relativeTo: .headline) private var titleSize: CGFloat = 23
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(CalendarTypography.font(settings.languageCode == "zh-Hans" ? .chineseTitle : .englishQuote, size: titleSize))
+            .font(CalendarTypography.font(settings.isChinese ? .chineseTitle : .englishQuote, size: titleSize))
             .multilineTextAlignment(.center)
             .foregroundStyle(.white)
             .padding(.horizontal, 12)

@@ -1,5 +1,25 @@
 # 项目状态
 
+2026-12-25 补齐首次引导、五个主入口、锦囊、日签、壁纸、小组件设置和图标的[功能及付费转化埋点](engineering/firebase-analytics.md)。购买与恢复沿用触发入口，日签分享改为系统确认完成后记录。保留已有 StoreKit 收入上报。同日用户确认，取消先前按 build_type 区分 Debug 流量的做法，恢复 Debug 构建完全不初始化 Firebase，排除自定义、页面和交易上报。Release 沿用原交易入口，按全局规则增加生产环境、本人购买及本机重复交易过滤。未新增 SDK、Widget 采集或用户输入上报。iOS 模拟器 Debug / Release、Mac arm64 Debug 无签名构建和离线事件测试通过，未验证后台收数或真实交易。
+
+2026-12-24 接入 Firebase StoreKit 2 交易收入上报，解决 Firebase 概览页「总收入 / 购买收入」为 \$0.00 的问题：在 `AppAnalytics.swift` 新增 `AppAnalytics.logTransaction(_:)` 封装调用 `Analytics.logTransaction(transaction)`，并在 `AppSettingsView.swift` 的 `processFullAccessTransaction(_:)` 验签通过且未退款、调用 `transaction.finish()` 前上报标准 `in_app_purchase` 收入事件（覆盖主动购买与 `Transaction.updates`，不因恢复购买重复计数，广告隐私开关保持关闭）。`MaoStyleCalendar-iOS`（模拟器）与 `MaoStyleCalendar-macOS` 无签名构建均通过。
+
+2026-12-24 完成应用内评分引导机制升级并将规则沉淀至 [review-prompt-strategy.md](product/review-prompt-strategy.md) 与 `AGENTS.md` 第 6.4 节。本地频控从 90 天 / 单版 1 次调整为 14 天 / 单版 2 次，新增「首日深读 ≥ 2 篇不同语录（单篇停留 ≥ 5 秒）」快速通道；扩展至全链路 8 大高满足触发点（深读、留存回访、收藏满 2 篇、保存感悟批注、成功固定到已有桌面小组件、日签分享成功、壁纸保存成功、永久解锁/切换复古图标），并在全部 5 个主 Tab（今日、年度册、锦囊、壁纸工坊、设置）补齐延迟 1.2–1.4 秒的防打断就地承接。全程仅使用原生 `Environment(\.requestReview)`，符合 App Store 审核规范 5.6.1。`MaoStyleCalendar-iOS`（模拟器）与 `MaoStyleCalendar-macOS` 无签名构建均通过。
+
+2026-12-24 追加 [Duo 与 iPad 锦囊三语宣传图](marketing/README.md) 6 张。三种设备的简中、繁中、英文各有 5 张。新增图已归档，待视觉确认，未打包或上传。
+
+2026-12-24 [商店宣传图归档](marketing/README.md)新增 iPhone 锦囊简中、繁中、英文三版，并补齐三设备原四页、商店标题和搜索结果的繁中图，共 17 张。仅锦囊简中稿已获视觉确认。本批仅归档，未打包或上传。
+
+2026-12-24 iPhone 壁纸工坊中文字号试排，待用户视觉确认。此前壁纸沿用日历原稿字号，短句在留白中偏小。现仅为简繁中文「原稿排版」按字数选取五档目标字号，并按横竖排、原有断句、人物保护区和插画笔墨调整位置与间距。预览和高清导出共用[壁纸字号规则](design/core-screen-specifications.md)。今日、年度册、日签、Widget、仅插画及英文排版不变。
+
+iPhone 18 Pro Max 模拟器 iOS 27.2 Debug 构建通过。使用 `--wallpaper-qa --wallpaper-type-qa --wallpaper-type-previews` 核对 365 张简繁两版，730 组未检出越界、行列框重叠或与已标注人脸相交。每种语言 327 张达到目标，38 张因版面约束缩小，最小 11.5 pt。另渲染繁体全套预览并导出 12 组简繁高清前后对照供抽查。自动检查不能代替逐张视觉验收和真机锁屏验证。
+
+2026-12-24 用户确认 iPhone 设置页的「永久解锁」统一使用首次引导页按钮，取代同日先行修复的独立按钮样式。两处共用 FullAccessButton 和原引导页动效。设置入口随列表滚动，点击仍打开付费墙，引导页按钮保留购买操作。iPhone 18 Pro Max 模拟器竖屏实测两处常态均为 392 × 58 pt，呼吸放大时采样均达到 1216 × 180 px。
+
+2026-12-24 根据用户确认，iPhone 桌面小组件将日期与中文农历改为免费常显，取代此前可隐藏日期、农历的方案。旧版关闭偏好不再影响 iOS，英文继续隐藏农历，Mac 保留原控制方式。桌面小组件仅「每日换插画」和「显示语录」需要永久解锁。为与插画权益命名一致，语录权益统一为「桌面小组件语录每日更新」，开关保留「显示语录」。同步设置、引导、付费墙、三语购买协议及[权益策略](product/iap-strategy.md)。永久解锁按钮的光晕、扫光和底色共用同一圆角轮廓，说明框使用 8 pt 圆角并留出列表裁切空间。
+
+iOS 模拟器 Debug 构建和 CalendarCore 33 项测试通过。iPhone 18 Pro Max（iOS 27.2）已核对三语设置页、模拟购买和主屏小号组件。免费时固定插画显示日期与中文农历，模拟解锁后切换当天插画并显示语录。当天插画与农历文字局部对比度偏低，本轮未改组件排版与配色。未验证真机交易。
+
 2026-12-15 iOS 图片资源减量，真机视觉待用户验收。为减少包体，调整 11 月 19 日引导图编码方案。历史 PNG 备份路径当前不可用，12 张中英文引导图从已有 HEIC best 按原尺寸用 sips 质量 90 有损重编码，保留透明通道，合计从 15,912,083 降至 4,320,561 字节。清单保留 PNG 校验值，补记上版 HEIC 校验值。移除已无引用的 BrandOpeningCard 图片集，系统启动屏继续用四张本地化 JPEG，经 jpegtran 优化后逐张核对解码像素与 ICC 一致。原件及校验清单备份于 `~/.cache/MaoStyleCalendar/image-size-20261215/`。每日插画、代码及工程配置保持原样。
 
 iOS 模拟器 Debug 和设备 Release 无签名构建通过。相同口径 Release .app 从 89,940,019 降至 76,672,926 字节，减少 12.65 MiB（14.75%），不代表 App Store 下载体积。assetutil 确认旧卡片已移除。包校验在内存中排除 Finder 的 .DS_Store 后通过，未改校验脚本。构建仍提示 Widget 1.0.2 与主 App 1.0.5 版本不一致，未调整版本。

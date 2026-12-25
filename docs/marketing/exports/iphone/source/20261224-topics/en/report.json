@@ -1,0 +1,62 @@
+{
+  "boxes": [
+    {
+      "name": "H1",
+      "text": "Need a fresh take?\nExplore Topics.",
+      "rect": {
+        "x": 88,
+        "y": 106,
+        "width": 1030,
+        "height": 227.34375,
+        "top": 106,
+        "right": 1118,
+        "bottom": 333.34375,
+        "left": 88
+      },
+      "fits": true
+    },
+    {
+      "name": "P",
+      "text": "Search six topics, save quotes, and add notes.",
+      "rect": {
+        "x": 88,
+        "y": 365.34375,
+        "width": 1030,
+        "height": 47.59375,
+        "top": 365.34375,
+        "right": 1118,
+        "bottom": 412.9375,
+        "left": 88
+      },
+      "fits": true
+    },
+    {
+      "name": "art",
+      "text": "",
+      "rect": {
+        "x": 36,
+        "y": 664,
+        "width": 1134,
+        "height": 1868,
+        "top": 664,
+        "right": 1170,
+        "bottom": 2532,
+        "left": 36
+      },
+      "fits": true
+    }
+  ],
+  "fonts": [
+    "loaded"
+  ],
+  "source": [
+    [
+      1701,
+      925
+    ],
+    [
+      1024,
+      1536
+    ]
+  ]
+}

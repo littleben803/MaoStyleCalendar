@@ -1,5 +1,21 @@
 # App Store 宣传材料
 
+## 2026-12-24 锦囊与繁中归档
+
+首批新增 17 张 PNG，随后补齐 Duo 和 iPad 锦囊三语版 6 张，共 23 张。iPhone、Duo 和 iPad 的简中、繁中、英文现各有 5 张。用户已确认 iPhone 锦囊简中稿，其余新增宣传画待视觉确认。未打包或上传，原四页成品和 ZIP 保留。
+
+- iPhone 锦囊第 5 张 [简中](exports/iphone/zh-Hans/20261224/05-topics-zh.png) · [繁中](exports/iphone/zh-Hant/20261224/05-topics-zh-Hant.png) · [英文](exports/iphone/en/20261224/05-topics-en.png) · [排版和提示词](exports/iphone/source/20261224-topics/)
+- Duo 锦囊第 5 张 [简中](exports/DUO/zh-Hans/20261224/05-topics-zh.png) · [繁中](exports/DUO/zh-Hant/20261224/05-topics-zh-Hant.png) · [英文](exports/DUO/en/20261224/05-topics-en.png) · [排版和提示词](exports/DUO/source/20261224-topics/)
+- iPad 锦囊第 5 张 [简中](exports/ipad/zh-Hans/20261224/05-topics-zh.png) · [繁中](exports/ipad/zh-Hant/20261224/05-topics-zh-Hant.png) · [英文](exports/ipad/en/20261224/05-topics-en.png) · [排版和提示词](exports/ipad/source/20261224-topics/)
+- 繁中设备图 [iPhone 5 张](exports/iphone/zh-Hant/20261224/) · [Duo 5 张](exports/DUO/zh-Hant/20261224/) · [iPad 5 张](exports/ipad/zh-Hant/20261224/)
+- 繁中创意素材 [标题图](exports/header/zh-Hant/20261224/AppStore-header-zh-Hant-3840x1646.png) · [搜索结果图](exports/search-results/zh-Hant/20261224/AppStore-search-zh-Hant-3840x2560.png)
+
+各版位的 `source/20261224-zh-Hant/` 保留排版、ImageGen 主体和提示词，复用旧版背景、字体和无字壁纸主体。搜索结果图沿用 11 月 27 日版式。锦囊的英文引文沿用项目 `pack-0204` 编辑译文。设备画面为宣传插画，内容核验及商业授权状态不变。
+
+使用现有 Chrome 和 Playwright，在 `exports/` 运行 `node render-zh-Hant-20261224.cjs <新输出目录>` 复现原系列繁中版。iPhone 锦囊单独运行 `node iphone/source/20261224-topics/render.cjs <语言> <新输出目录>`，语言可选 `zh-Hans`、`zh-Hant`、`en`。Duo 与 iPad 锦囊运行 `node render-topics-20261224.cjs <新输出目录>` 生成全部六张。可用 `PLAYWRIGHT_PATH` 和 `CHROME_PATH` 指定本地路径。脚本均拒绝覆盖已有成品。
+
+## 早期归档
+
 2026-11-13 启动。当前阶段：按用户最新授权完成中文 iPhone 四页连续背景与自由创作构图候选（四页均有手机），用户已确认 iPhone 中文视觉并报告已上传；DUO 中文四页 v4 已确认并归档打包，待用户自行上传。iPad 中文四页 2064×2752px 竖版已确认并归档打包，待用户自行上传。
 
 - 英文创意素材：[标题 · 3840×1646](exports/header/en/20261113/AppStore-header-en-3840x1646.png) · [搜索结果 · 3840×2560](exports/search-results/en/20261113/AppStore-search-en-3840x2560.png)

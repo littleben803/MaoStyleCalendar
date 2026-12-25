@@ -115,42 +115,43 @@ final class AppSettingsLibrary: ObservableObject {
         isFullAccessProductUnavailable = fullAccessProduct == nil
     }
 
-    func purchaseFullAccess() async -> FullAccessResult {
+    func purchaseFullAccess(from context: AppAnalytics.Paywall) async -> FullAccessResult {
         guard !isRestoringFullAccess else { return .restorePending }
         guard !isStoreOperationInProgress, let fullAccessProduct else { return .cancelled }
-        AppAnalytics.log(.purchaseStarted)
+        AppAnalytics.log(.purchaseStarted, paywall: context)
         isStoreOperationInProgress = true
         defer { isStoreOperationInProgress = false }
         if await refreshFullAccess() {
-            AppAnalytics.log(.purchaseAlreadyOwned)
+            AppAnalytics.log(.purchaseAlreadyOwned, paywall: context)
             return .unlocked
         }
         do {
             switch try await fullAccessProduct.purchase() {
             case .success(let result):
                 let unlocked = await processFullAccessTransaction(result)
-                AppAnalytics.log(unlocked ? .purchaseSucceeded : .purchaseVerificationFailed)
+                if unlocked { CalendarReviewPolicy.markDelightMoment() }
+                AppAnalytics.log(unlocked ? .purchaseSucceeded : .purchaseVerificationFailed, paywall: context)
                 return unlocked ? .unlocked : .verificationFailed
             case .pending:
-                AppAnalytics.log(.purchasePending)
+                AppAnalytics.log(.purchasePending, paywall: context)
                 return .pending
             case .userCancelled:
-                AppAnalytics.log(.purchaseCancelled)
+                AppAnalytics.log(.purchaseCancelled, paywall: context)
                 return .cancelled
             @unknown default:
-                AppAnalytics.log(.purchaseFailed)
+                AppAnalytics.log(.purchaseFailed, paywall: context)
                 return .purchaseFailed
             }
         } catch StoreKitError.userCancelled {
-            AppAnalytics.log(.purchaseCancelled)
+            AppAnalytics.log(.purchaseCancelled, paywall: context)
             return .cancelled
         } catch {
-            AppAnalytics.log(.purchaseFailed)
+            AppAnalytics.log(.purchaseFailed, paywall: context)
             return .purchaseFailed
         }
     }
 
-    func restoreFullAccess() async -> FullAccessResult {
+    func restoreFullAccess(from context: AppAnalytics.Paywall) async -> FullAccessResult {
         guard !isStoreOperationInProgress else { return .cancelled }
         isStoreOperationInProgress = true
         defer { isStoreOperationInProgress = false }
@@ -169,10 +170,10 @@ final class AppSettingsLibrary: ObservableObject {
                 }
                 // A retry waits on the existing Apple request, including a request whose UI timed out.
                 if restoreRequest == nil {
-                    AppAnalytics.log(.restoreStarted)
+                    AppAnalytics.log(.restoreStarted, paywall: context)
                     isRestoringFullAccess = true
                     restoreRequest = Task {
-                        let result = await performRestore()
+                        let result = await performRestore(from: context)
                         isRestoringFullAccess = false
                         restoreRequest = nil
                         if let id = restoreWaitID {
@@ -198,17 +199,17 @@ final class AppSettingsLibrary: ObservableObject {
         waiter?.resume(returning: result)
     }
 
-    private func performRestore() async -> FullAccessResult {
+    private func performRestore(from context: AppAnalytics.Paywall) async -> FullAccessResult {
         do {
             try await AppStore.sync()
             let unlocked = await refreshFullAccess()
-            AppAnalytics.log(unlocked ? .restoreSucceeded : .restoreNotFound)
+            AppAnalytics.log(unlocked ? .restoreSucceeded : .restoreNotFound, paywall: context)
             return unlocked ? .unlocked : .nothingToRestore
         } catch StoreKitError.userCancelled {
-            AppAnalytics.log(.restoreCancelled)
+            AppAnalytics.log(.restoreCancelled, paywall: context)
             return .cancelled
         } catch {
-            AppAnalytics.log(.restoreFailed)
+            AppAnalytics.log(.restoreFailed, paywall: context)
             return .restoreFailed
         }
     }
@@ -217,6 +218,9 @@ final class AppSettingsLibrary: ObservableObject {
         guard case .verified(let transaction) = result, Self.isFullAccess(transaction) else { return false }
         let ownsFullAccess = await refreshFullAccess()
         if ownsFullAccess || transaction.revocationDate != nil {
+            if ownsFullAccess && transaction.revocationDate == nil {
+                AppAnalytics.logTransaction(transaction)
+            }
             await transaction.finish()
         }
         return ownsFullAccess
@@ -245,8 +249,39 @@ final class AppSettingsLibrary: ObservableObject {
         #endif
     }
 
+    var isChinese: Bool { languageCode.hasPrefix("zh") }
+    var isTraditionalChinese: Bool { languageCode == "zh-Hant" }
+
     func text(_ chinese: String, _ english: String) -> String {
-        languageCode == "zh-Hans" ? chinese : english
+        guard isChinese else { return english }
+        return isTraditionalChinese ? chinese.calendarTraditionalChinese : chinese
+    }
+
+    func text(_ simplified: String, traditional: String, _ english: String) -> String {
+        guard isChinese else { return english }
+        return isTraditionalChinese ? traditional : simplified
+    }
+
+    var pinnedWidgetContentID: String? {
+        guard hasFullAccess else { return nil }
+        let value = DesktopWidgetDisplayPreferences.sharedDefaults?
+            .string(forKey: DesktopWidgetDisplayPreferences.pinnedContentIDKey)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return (value?.isEmpty == false) ? value : nil
+    }
+
+    func setPinnedWidgetContent(_ contentID: String?, source: AppAnalytics.Source) {
+        guard let defaults = DesktopWidgetDisplayPreferences.sharedDefaults else { return }
+        let previous = defaults.string(forKey: DesktopWidgetDisplayPreferences.pinnedContentIDKey)
+        if let contentID, !contentID.isEmpty {
+            defaults.set(contentID, forKey: DesktopWidgetDisplayPreferences.pinnedContentIDKey)
+            if previous != contentID { AppAnalytics.log(.widgetPinned, source: source) }
+        } else {
+            defaults.removeObject(forKey: DesktopWidgetDisplayPreferences.pinnedContentIDKey)
+            if previous?.isEmpty == false { AppAnalytics.log(.widgetUnpinned, source: source) }
+        }
+        WidgetCenter.shared.reloadTimelines(ofKind: DesktopWidgetDisplayPreferences.widgetKind)
+        objectWillChange.send()
     }
 
     // Refresh system language after returning from Settings; ignore legacy saved preferences.
@@ -296,31 +331,48 @@ final class AppSettingsLibrary: ObservableObject {
 
 struct AppSettingsView: View {
     @Environment(\.openURL) private var openURL
-    #if DEBUG && os(iOS)
+    #if os(macOS)
+    @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
+    private static let unlockRowInset: CGFloat = 12
+    #endif
+    #if os(iOS)
     @Environment(\.requestReview) private var requestReview
     #endif
 
-    private static let unlockRowInset: CGFloat = 8
-
     @EnvironmentObject private var settings: AppSettingsLibrary
-    #if os(iOS)
-    @ScaledMetric(relativeTo: .body) private var widgetDisplayFontSize = 16
-    #endif
     @State private var showsPaywall = false
+    @State private var paywallContext = AppAnalytics.Paywall(scene: .settings, entry: .unlock, source: .settings)
     @State private var pendingWidgetChange: (() -> Void)?
+    #if os(iOS)
+    @State private var currentAppIconName: String? = UIApplication.shared.alternateIconName
+    @State private var reviewTrigger = 0
+    #endif
+    #if os(macOS)
     @AppStorage(DesktopWidgetDisplayPreferences.showsDateKey, store: DesktopWidgetDisplayPreferences.sharedDefaults)
     private var showsWidgetDate = true
     @AppStorage(DesktopWidgetDisplayPreferences.showsLunarDateKey, store: DesktopWidgetDisplayPreferences.sharedDefaults)
     private var showsWidgetLunarDate = DesktopWidgetDisplayPreferences.defaultShowsLunarDate
+    #endif
     @AppStorage(DesktopWidgetDisplayPreferences.showsQuoteKey, store: DesktopWidgetDisplayPreferences.sharedDefaults)
     private var showsWidgetQuote = true
     @AppStorage(DesktopWidgetDisplayPreferences.followsDailyArtworkKey, store: DesktopWidgetDisplayPreferences.sharedDefaults)
     private var followsDailyArtwork = false
 
     var body: some View {
-        VStack(spacing: ScreenTitle.contentSpacing - Self.unlockRowInset) {
+        #if os(macOS)
+        let titleSpacing = ScreenTitle.contentSpacing - Self.unlockRowInset
+        #else
+        let titleSpacing: CGFloat = 0
+        #endif
+        VStack(spacing: titleSpacing) {
             ScreenTitle(title: settings.text("设置", "Settings"))
-            settingsList
+            #if os(iOS)
+            GeometryReader { geometry in
+                settingsList(width: geometry.size.width)
+            }
+            #else
+            settingsList()
+            #endif
         }
         .background(CalendarPalette.appBackground)
         #if os(iOS)
@@ -330,7 +382,7 @@ struct AppSettingsView: View {
         }
         #else
         .sheet(isPresented: $showsPaywall) {
-            NavigationStack { V2LifetimePaywallView() }
+            NavigationStack { V2LifetimePaywallView(context: paywallContext) }
         }
         #endif
         .task(id: settings.languageCode) {
@@ -338,6 +390,18 @@ struct AppSettingsView: View {
             guard !Task.isCancelled else { return }
             settings.legalPages.prepare(language: settings.languageCode)
         }
+        #if os(iOS)
+        .task(id: reviewTrigger) {
+            guard reviewTrigger > 0 else { return }
+            do { try await Task.sleep(for: .seconds(1.4)) } catch { return }
+            guard !Task.isCancelled, !showsPaywall,
+                  UIDevice.current.userInterfaceIdiom == .phone else { return }
+            if CalendarReviewPolicy.claimDelightRequest() {
+                AppAnalytics.log(.reviewRequested, source: .settings)
+                requestReview()
+            }
+        }
+        #endif
         .tint(CalendarPalette.vermilion)
     }
 
@@ -345,36 +409,47 @@ struct AppSettingsView: View {
     private var paywall: some View {
         #if DEBUG
         if pendingWidgetChange != nil {
-            V2LifetimePaywallView(scene: .widgetDisplay, onMockPurchase: { simulateWidgetPurchase() })
+            V2LifetimePaywallView(context: paywallContext, promptScene: .widgetDisplay, onMockPurchase: { simulateWidgetPurchase() })
         } else {
-            V2LifetimePaywallView()
+            V2LifetimePaywallView(context: paywallContext)
         }
         #else
-        V2LifetimePaywallView(scene: pendingWidgetChange == nil ? .settings : .widgetDisplay)
+        V2LifetimePaywallView(context: paywallContext, promptScene: pendingWidgetChange == nil ? nil : .widgetDisplay)
         #endif
     }
 
-    private var settingsList: some View {
+    private func settingsList(width: CGFloat = 0) -> some View {
         List {
+            #if os(macOS)
             Section {
-                Button { showsPaywall = true } label: {
+                Button {
+                    paywallContext = .init(scene: .settings, entry: .unlock, source: .settings)
+                    showsPaywall = true
+                } label: {
                     Label(settings.hasFullAccess ? settings.text("已永久解锁", "Full Access Unlocked") : settings.text("永久解锁", "Unlock Full Access"),
                           systemImage: settings.hasFullAccess ? "checkmark.seal.fill" : "crown.fill")
                         .font(CalendarTypography.font(.chineseTitle, size: 20))
                         .frame(maxWidth: .infinity, minHeight: 72)
                         .foregroundStyle(.white)
-                        .background(CalendarPalette.vermilion, in: RoundedRectangle(cornerRadius: 8))
                 }
-                .buttonStyle(.plain)
-                .listRowInsets(EdgeInsets(top: Self.unlockRowInset, leading: 8,
-                                          bottom: Self.unlockRowInset, trailing: 8))
+                .buttonStyle(UnlockHeroButtonStyle(isNormalAnimated: !settings.hasFullAccess && !showsPaywall && !accessibilityReduceMotion))
+                .listRowInsets(EdgeInsets(top: Self.unlockRowInset, leading: Self.unlockRowInset,
+                                          bottom: Self.unlockRowInset, trailing: Self.unlockRowInset))
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
             }
+            #endif
 
-            widgetSettingsSection
+            widgetSettingsSection(width: width)
 
             Section(settings.text("信息", "Info")) {
+                Button {
+                    openURL(URL(string: "https://apps.apple.com/app/id6833003207?action=write-review")!) { accepted in
+                        if accepted { AppAnalytics.log(.reviewStoreOpenAccepted, source: .settings) }
+                    }
+                } label: {
+                    Label(settings.text("去 App Store 评分", "Rate on the App Store"), systemImage: "star.fill")
+                }
                 ForEach(LegalDocument.allCases) { document in
                     NavigationLink {
                         LegalDocumentPage(document: document)
@@ -386,13 +461,6 @@ struct AppSettingsView: View {
                     LegalDocumentPage(document: nil)
                 } label: {
                     Label(settings.text("苹果标准许可协议（EULA）", "Apple Standard EULA"), systemImage: "doc.badge.gearshape")
-                }
-                Button {
-                    openURL(URL(string: "https://apps.apple.com/app/id6833003207?action=write-review")!) { accepted in
-                        if accepted { AppAnalytics.log(.reviewStoreOpenAccepted) }
-                    }
-                } label: {
-                    Label(settings.text("去 App Store 评分", "Rate on the App Store"), systemImage: "star")
                 }
                 valueRow(settings.text("版本号", "Version"), icon: "info.circle", value: version)
             }
@@ -415,10 +483,18 @@ struct AppSettingsView: View {
                 .accessibilityIdentifier("debug.widgetPreviews")
                 #endif
                 Picker(selection: Binding(
-                    get: { settings.debugLanguage ?? (settings.languageCode == "zh-Hans" ? .chinese : .english) },
+                    get: {
+                        if let debugLanguage = settings.debugLanguage { return debugLanguage }
+                        switch settings.languageCode {
+                        case "zh-Hans": return .chinese
+                        case "zh-Hant": return .traditionalChinese
+                        default: return .english
+                        }
+                    },
                     set: { settings.debugLanguage = $0 }
                 )) {
-                    Label("中文", systemImage: "character.bubble").tag(ContentLanguagePreference.chinese)
+                    Label("简体中文", systemImage: "character.bubble").tag(ContentLanguagePreference.chinese)
+                    Label("繁體中文", systemImage: "character.book.closed").tag(ContentLanguagePreference.traditionalChinese)
                     Label("English", systemImage: "a.square").tag(ContentLanguagePreference.english)
                 } label: {
                     Label(settings.text("语言", "Language"), systemImage: "globe")
@@ -434,6 +510,9 @@ struct AppSettingsView: View {
         .font(CalendarTypography.font(.chineseBody, size: 16))
         .scrollContentBackground(.hidden)
         .contentMargins(.top, 0, for: .scrollContent)
+        #if os(iOS)
+        .listSectionSpacing(.compact)
+        #endif
     }
 
     private var version: String {
@@ -443,53 +522,103 @@ struct AppSettingsView: View {
     }
 
     @ViewBuilder
-    private var widgetSettingsSection: some View {
+    private func widgetSettingsSection(width: CGFloat) -> some View {
+        desktopWidgetSection(width: width)
         #if os(iOS)
-        if UIDevice.current.userInterfaceIdiom == .phone {
-            Section(settings.text("小组件", "Widgets")) {
-                NavigationLink {
-                    widgetDisplaySettings
-                } label: {
-                    Label(settings.text("显示设置", "Display Settings"), systemImage: "slider.horizontal.3")
-                }
-                widgetGuideLink(.homeScreen(locale: Locale(identifier: settings.languageCode)))
-                widgetGuideLink(.lockScreen(locale: Locale(identifier: settings.languageCode)))
+        if !settings.hasFullAccess {
+            Section {
+                widgetUnlockHighlightBanner
+                    .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
             }
-        } else {
-            desktopWidgetSection
         }
-        #else
-        desktopWidgetSection
+        appIconSection
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            Section(settings.text("添加小组件指南", "Widget Setup Guides")) {
+                widgetGuideLink(.homeScreen(locale: Locale(identifier: settings.languageCode)), option: .home)
+                widgetGuideLink(.lockScreen(locale: Locale(identifier: settings.languageCode)), option: .lock)
+            }
+        }
         #endif
     }
 
-    private var desktopWidgetSection: some View {
-        Section(settings.text("桌面小组件", "Home Screen Widgets")) {
+    private func desktopWidgetSection(width: CGFloat) -> some View {
+        Section {
             widgetDisplayToggles
+        } header: {
+            #if os(iOS)
+            VStack(alignment: .leading, spacing: 22) {
+                if !settings.hasFullAccess {
+                    // A grouped list row clips the expanding shadow. Keep it in the scrolling header.
+                    FullAccessButton(
+                        title: settings.text("永久解锁", "Unlock for Life"),
+                        unlocked: false,
+                        emphasized: !showsPaywall
+                    ) {
+                        paywallContext = .init(scene: .settings, entry: .unlock, source: .settings)
+                        showsPaywall = true
+                    }
+                    .textCase(nil)
+                    .accessibilityRemoveTraits(.isHeader)
+                    .padding(.horizontal, FullAccessButton.horizontalInset)
+                    .frame(width: min(width, FullAccessButton.containerWidth))
+                    .frame(minWidth: 0, maxWidth: .infinity)
+                }
+                Text(settings.text("桌面小组件", "Home Screen Widgets"))
+            }
+            .padding(.top, ScreenTitle.contentSpacing)
+            #else
+            Text(settings.text("桌面小组件", "Home Screen Widgets"))
+            #endif
+        } footer: {
+            #if !os(iOS)
+            Text(settings.text("选择桌面小组件中要显示的内容。", "Choose what your Home Screen widgets show."))
+            #endif
         }
     }
 
     #if os(iOS)
-    private var widgetDisplaySettings: some View {
-        List {
-            Section {
-                widgetDisplayToggles
-            } header: {
-                Text(settings.text("桌面小组件", "Home Screen Widgets"))
-            } footer: {
-                Text(settings.text("选择桌面小组件中要显示的内容。", "Choose what your Home Screen widgets show."))
+    private var widgetUnlockHighlightBanner: some View {
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        return Button {
+            pendingWidgetChange = nil
+            paywallContext = .init(scene: .widgetDisplay, entry: .widgetBanner, source: .settings)
+            showsPaywall = true
+        } label: {
+            HStack(alignment: .center, spacing: 8) {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(CalendarPalette.vermilion)
+                    .accessibilityHidden(true)
+                (Text(settings.text("免费版仅显示固定插画、日期与农历。\n", "Free widgets show a fixed illustration and date.\n"))
+                    .foregroundStyle(CalendarPalette.ink.opacity(0.78))
+                 + Text(settings.text("永久解锁，每日自动换插画并显示当日经典语录",
+                                      "Unlock for life for daily artwork and quotes."))
+                    .foregroundStyle(CalendarPalette.vermilion)
+                    .fontWeight(.semibold))
+                    .font(CalendarTypography.font(.chineseBody, size: 13))
+                    .lineSpacing(2)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(CalendarPalette.vermilion.opacity(0.8))
+                    .accessibilityHidden(true)
             }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .background(CalendarPalette.vermilion.opacity(0.09), in: shape)
+            .overlay(shape.strokeBorder(CalendarPalette.vermilion.opacity(0.32), lineWidth: 1))
         }
-        .font(CalendarTypography.font(.chineseBody, size: widgetDisplayFontSize))
-        .scrollContentBackground(.hidden)
-        .background(CalendarPalette.appBackground.ignoresSafeArea())
-        .settingsInlineNavigation(title: settings.text("显示设置", "Display Settings"))
-        .toolbar(.visible, for: .navigationBar)
+        .buttonStyle(.plain)
+        .textCase(nil)
     }
 
-    private func widgetGuideLink(_ guide: WidgetSetupGuide) -> some View {
+    private func widgetGuideLink(_ guide: WidgetSetupGuide, option: AppAnalytics.Option) -> some View {
         NavigationLink {
             WidgetSetupGuideView(guide: guide)
+                .onAppear { AppAnalytics.log(.widgetGuide, source: .settings, option: option) }
         } label: {
             Label(settings.text(guide.title, guide.englishTitle), systemImage: guide.icon)
         }
@@ -498,15 +627,170 @@ struct AppSettingsView: View {
 
     @ViewBuilder
     private var widgetDisplayToggles: some View {
+        let showsUnlockBadge = !canCustomizeWidgets
         #if os(iOS)
-        widgetDisplayToggle("每日换插画", "Change Artwork Daily", isOn: $followsDailyArtwork, freeValue: false)
-        #endif
-        widgetDisplayToggle("显示日期", "Show Date", isOn: $showsWidgetDate, freeValue: true)
-        if settings.languageCode == "zh-Hans" {
-            widgetDisplayToggle("显示农历", "Show Lunar Date", isOn: $showsWidgetLunarDate, freeValue: false)
+        widgetDisplayToggle("每日换插画", "Change Artwork Daily", isOn: $followsDailyArtwork, option: .dailyArtwork, freeValue: false, highlightBadge: showsUnlockBadge)
+        #else
+        widgetDisplayToggle("显示日期", "Show Date", isOn: $showsWidgetDate, freeValue: false, highlightBadge: showsUnlockBadge)
+        if settings.isChinese {
+            widgetDisplayToggle("显示农历", "Show Lunar Date", isOn: $showsWidgetLunarDate, freeValue: false, highlightBadge: showsUnlockBadge)
         }
-        widgetDisplayToggle("显示语录", "Show Quote", isOn: $showsWidgetQuote, freeValue: true)
+        #endif
+        widgetDisplayToggle("显示语录", "Show Quote", isOn: $showsWidgetQuote, freeValue: false, highlightBadge: showsUnlockBadge)
+        #if os(iOS)
+        pinnedWidgetRow
+        #endif
     }
+
+    #if os(iOS)
+    private var pinnedWidgetRow: some View {
+        let pinnedID = settings.pinnedWidgetContentID
+        let pinnedPage = pinnedID.flatMap { DailyArtworkCatalog.page(contentID: $0) }
+        let locale = Locale(identifier: settings.languageCode)
+        return HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(settings.text("固定展示页面", "Pinned Widget Page"))
+                    if !settings.hasFullAccess {
+                        Text(settings.text("永久解锁", "Unlock"))
+                            .font(CalendarTypography.font(.chineseBody, size: 11))
+                            .foregroundStyle(CalendarPalette.vermilion)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(CalendarPalette.vermilion.opacity(0.12), in: Capsule())
+                    }
+                }
+                if let pinnedPage {
+                    Text(pinnedPage.localizedQuote(locale: locale))
+                        .font(CalendarTypography.font(.chineseBody, size: 12.5))
+                        .foregroundStyle(CalendarPalette.vermilion)
+                        .lineLimit(1)
+                } else {
+                    Text(settings.hasFullAccess
+                         ? settings.text("可在任意「语录详解」顶部轻点图钉固定最爱一页", "Tap Pin on any Quote Details card to lock it here")
+                         : settings.text("将最喜欢的一页固定到桌面小组件", "Pin your favorite quote page to your Home Screen"))
+                        .font(CalendarTypography.font(.chineseBody, size: 12.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+            }
+            Spacer(minLength: 8)
+            if pinnedPage != nil {
+                Button(settings.text("取消固定", "Unpin")) {
+                    settings.setPinnedWidgetContent(nil, source: .settings)
+                }
+                .font(CalendarTypography.font(.chineseBody, size: 13))
+                .foregroundStyle(CalendarPalette.vermilion)
+                .buttonStyle(.borderless)
+            } else if !settings.hasFullAccess {
+                Button {
+                    pendingWidgetChange = nil
+                    paywallContext = .init(scene: .widgetPin, entry: .pin, source: .settings)
+                    showsPaywall = true
+                } label: {
+                    Image(systemName: "lock.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(CalendarPalette.vermilion)
+                }
+                .buttonStyle(.borderless)
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            guard !settings.hasFullAccess else { return }
+            pendingWidgetChange = nil
+            paywallContext = .init(scene: .widgetPin, entry: .pin, source: .settings)
+            showsPaywall = true
+        }
+    }
+
+    private var appIconSection: some View {
+        Section {
+            HStack(spacing: 12) {
+                ForEach(VintageAppIconOption.allCases) { option in
+                    let isSelected = currentAppIconName == option.alternateIconName
+                    let locked = !settings.hasFullAccess && option.requiresFullAccess
+                    Button {
+                        selectAppIcon(option)
+                    } label: {
+                        VStack(spacing: 7) {
+                            ZStack(alignment: .topTrailing) {
+                                Image(option.previewAssetName)
+                                    .resizable()
+                                    .scaledToFill()
+                                    .frame(width: 60, height: 60)
+                                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                            .strokeBorder(isSelected ? CalendarPalette.vermilion : CalendarPalette.paperEdge.opacity(0.6),
+                                                          lineWidth: isSelected ? 2.5 : 0.8)
+                                    )
+                                    .shadow(color: CalendarPalette.ink.opacity(0.12), radius: 4, x: 0, y: 2)
+
+                                if isSelected {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .font(.system(size: 16))
+                                        .foregroundStyle(CalendarPalette.vermilion, .white)
+                                        .offset(x: 4, y: -4)
+                                } else if locked {
+                                    Image(systemName: "lock.fill")
+                                        .font(.system(size: 9, weight: .bold))
+                                        .foregroundStyle(.white)
+                                        .frame(width: 18, height: 18)
+                                        .background(CalendarPalette.vermilion, in: Circle())
+                                        .offset(x: 4, y: -4)
+                                }
+                            }
+                            Text(option.title(settings))
+                                .font(CalendarTypography.font(.chineseBody, size: 11.5))
+                                .foregroundStyle(isSelected ? CalendarPalette.vermilion : CalendarPalette.ink)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.vertical, 6)
+        } header: {
+            Text(settings.text("外观图标", "App Icon"))
+        } footer: {
+            if !settings.hasFullAccess {
+                Text(settings.text("永久解锁可自由切换 4 套东方复古主题 App 图标。", "Unlock for life to choose from 4 vintage app icons."))
+            }
+        }
+    }
+
+    private func selectAppIcon(_ option: VintageAppIconOption) {
+        AppAnalytics.log(.iconSelected, source: .settings, icon: option)
+        let isChange = currentAppIconName != option.alternateIconName
+        let apply = {
+            guard UIApplication.shared.supportsAlternateIcons else { return }
+            UIApplication.shared.setAlternateIconName(option.alternateIconName) { error in
+                guard error == nil else {
+                    Task { @MainActor in AppAnalytics.log(.iconFailed, source: .settings, icon: option) }
+                    return
+                }
+                Task { @MainActor in
+                    currentAppIconName = option.alternateIconName
+                    if isChange { AppAnalytics.log(.appIconChanged, source: .settings, icon: option) }
+                    if option.alternateIconName != nil {
+                        CalendarReviewPolicy.markDelightMoment()
+                        reviewTrigger += 1
+                    }
+                }
+            }
+        }
+        if settings.hasFullAccess || !option.requiresFullAccess {
+            apply()
+        } else {
+            paywallContext = .init(scene: .appIcon, entry: .icon, source: .settings, icon: option)
+            pendingWidgetChange = apply
+            showsPaywall = true
+        }
+    }
+    #endif
 
     private var canCustomizeWidgets: Bool {
         #if os(iOS)
@@ -516,28 +800,57 @@ struct AppSettingsView: View {
         #endif
     }
 
-    private func widgetDisplayToggle(_ chinese: String, _ english: String, isOn: Binding<Bool>, freeValue: Bool) -> some View {
-        Toggle(settings.text(chinese, english), isOn: Binding(
+    private func widgetDisplayToggle(_ chinese: String, _ english: String, isOn: Binding<Bool>, option: AppAnalytics.Option = .showQuote, freeValue: Bool, highlightBadge: Bool = false) -> some View {
+        Toggle(isOn: Binding(
             get: { canCustomizeWidgets ? isOn.wrappedValue : freeValue },
             set: { value in
                 let apply = {
                     isOn.wrappedValue = value
+                    #if os(iOS)
+                    AppAnalytics.log(.widgetChanged, source: .settings, option: option, enabled: value)
+                    if chinese == "每日换插画" && value {
+                        settings.setPinnedWidgetContent(nil, source: .settings)
+                    } else {
+                        WidgetCenter.shared.reloadTimelines(ofKind: DesktopWidgetDisplayPreferences.widgetKind)
+                    }
+                    #else
                     WidgetCenter.shared.reloadTimelines(ofKind: DesktopWidgetDisplayPreferences.widgetKind)
+                    #endif
                 }
                 if canCustomizeWidgets {
                     apply()
                 } else if value != freeValue {
+                    paywallContext = .init(scene: .widgetDisplay,
+                                           entry: option == .dailyArtwork ? .dailyArtwork : .showQuote,
+                                           source: .settings)
                     pendingWidgetChange = apply
                     showsPaywall = true
                 }
             }
-        ))
+        )) {
+            HStack(spacing: 6) {
+                Text(settings.text(chinese, english))
+                if highlightBadge {
+                    Text(settings.text("永久解锁", "Unlock"))
+                        .font(CalendarTypography.font(.chineseBody, size: 11))
+                        .foregroundStyle(CalendarPalette.vermilion)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(CalendarPalette.vermilion.opacity(0.12), in: Capsule())
+                }
+            }
+        }
     }
 
     private func finishWidgetChange() {
         let change = pendingWidgetChange
         pendingWidgetChange = nil
         if settings.hasFullAccess { change?() }
+        #if os(iOS)
+        if CalendarReviewPolicy.hasPendingDelightMoment {
+            reviewTrigger += 1
+        }
+        #endif
     }
 
     #if DEBUG
@@ -555,12 +868,66 @@ struct AppSettingsView: View {
         }
         .accessibilityElement(children: .combine)
     }
-
-
 }
 
+#if os(macOS)
+private struct UnlockHeroButtonStyle: ButtonStyle {
+    let isNormalAnimated: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shouldAnimate = isNormalAnimated && !configuration.isPressed
+        TimelineView(.animation(paused: !shouldAnimate)) { timeline in
+            let t = timeline.date.timeIntervalSinceReferenceDate
+            let breath = shouldAnimate ? (sin(t * .pi * 2 / 2.2) + 1) / 2 : 0
+            let sheenCycle = t.truncatingRemainder(dividingBy: 3.4)
+            let sheenProgress = shouldAnimate && sheenCycle < 0.95 ? sheenCycle / 0.95 : -1
+            let scale: CGFloat = configuration.isPressed ? 0.98 : (1 + CGFloat(breath) * 0.012)
+            let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+
+            configuration.label
+                .background(CalendarPalette.vermilion, in: shape)
+                .background {
+                    if shouldAnimate {
+                        shape.fill(CalendarPalette.vermilion.opacity(0.2 + 0.3 * breath))
+                            .blur(radius: 2 + 1.2 * breath)
+                    }
+                }
+                .overlay {
+                    if sheenProgress >= 0 {
+                        GeometryReader { proxy in
+                            let bandWidth = max(64, proxy.size.width * 0.28)
+                            let travel = proxy.size.width + bandWidth * 2
+                            let xOffset = -bandWidth + travel * CGFloat(sheenProgress)
+                            LinearGradient(
+                                stops: [
+                                    .init(color: .clear, location: 0),
+                                    .init(color: .white.opacity(0.14), location: 0.3),
+                                    .init(color: .white.opacity(0.45), location: 0.5),
+                                    .init(color: .white.opacity(0.14), location: 0.7),
+                                    .init(color: .clear, location: 1)
+                                ],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                            .frame(width: bandWidth, height: proxy.size.height * 2.2)
+                            .rotationEffect(.degrees(-22))
+                            .offset(x: xOffset, y: -proxy.size.height * 0.6)
+                        }
+                        .clipShape(shape)
+                        .allowsHitTesting(false)
+                    }
+                }
+                .brightness(configuration.isPressed ? -0.05 : 0)
+                .scaleEffect(scale)
+                .animation(.easeOut(duration: 0.16), value: configuration.isPressed)
+        }
+    }
+}
+
+#endif
+
 #if os(iOS)
-private struct WidgetSetupGuide {
+struct WidgetSetupGuide {
     struct Step {
         let icon: String
         let title: String
@@ -611,7 +978,7 @@ private struct WidgetSetupGuide {
     ) }
 }
 
-private struct WidgetSetupGuideView: View {
+struct WidgetSetupGuideView: View {
     @EnvironmentObject private var settings: AppSettingsLibrary
     let guide: WidgetSetupGuide
     @ScaledMetric(relativeTo: .title2) private var headingSize = 26
@@ -687,7 +1054,63 @@ private struct WidgetSetupGuideView: View {
 #endif
 
 enum FullAccessPaywallScene {
-    case settings, widgetDisplay, todayCardLimit, yearbookLimit, wallpaperLimit
+    case onboarding, settings, widgetDisplay, todayCardLimit, yearbookLimit, wallpaperLimit, topicLibrary, searchLimit, bookmarkLimit, shareCardStudio, widgetPin, appIcon
+
+    var analyticsName: String {
+        switch self {
+        case .onboarding: "onboarding"
+        case .settings: "settings"
+        case .widgetDisplay: "widget_display"
+        case .todayCardLimit: "today_card_limit"
+        case .yearbookLimit: "yearbook_limit"
+        case .wallpaperLimit: "wallpaper_limit"
+        case .topicLibrary: "topic_library"
+        case .searchLimit: "search_limit"
+        case .bookmarkLimit: "bookmark_limit"
+        case .shareCardStudio: "share_card_studio"
+        case .widgetPin: "widget_pin"
+        case .appIcon: "app_icon"
+        }
+    }
+}
+
+enum VintageAppIconOption: String, CaseIterable, Identifiable {
+    case classic
+    case vermilionSeal
+    case inkPaper
+    case sparkGold
+
+    var id: String { rawValue }
+
+    var alternateIconName: String? {
+        switch self {
+        case .classic: nil
+        case .vermilionSeal: "AppIconSeal"
+        case .inkPaper: "AppIconInkPaper"
+        case .sparkGold: "AppIconSparkGold"
+        }
+    }
+
+    var previewAssetName: String {
+        switch self {
+        case .classic: "AppIconPreviewClassic"
+        case .vermilionSeal: "AppIconPreviewSeal"
+        case .inkPaper: "AppIconPreviewInkPaper"
+        case .sparkGold: "AppIconPreviewSparkGold"
+        }
+    }
+
+    var requiresFullAccess: Bool { self != .classic }
+
+    @MainActor
+    func title(_ settings: AppSettingsLibrary) -> String {
+        switch self {
+        case .classic: settings.text("经典朱红", "Classic")
+        case .vermilionSeal: settings.text("朱砂篆印", "Seal")
+        case .inkPaper: settings.text("宣纸墨韵", "Ink Paper")
+        case .sparkGold: settings.text("星火赤金", "Spark Gold")
+        }
+    }
 }
 
 #if os(iOS)
@@ -709,23 +1132,47 @@ struct V2LifetimePaywallView: View {
     #else
     @State private var showsAvailability = false
     #endif
-    var scene: FullAccessPaywallScene = .settings
+    let context: AppAnalytics.Paywall
+    var promptScene: FullAccessPaywallScene?
+    @State private var recordedImpression = false
     #if DEBUG
     var onMockPurchase: (() -> Void)?
     #endif
 
-    private var isChinese: Bool { settings.languageCode == "zh-Hans" }
+    private var isChinese: Bool { settings.isChinese }
 
     private var scenePrompt: String? {
-        switch scene {
+        switch promptScene ?? context.scene {
         case .todayCardLimit:
-            settings.text("永久解锁，可翻阅所有卡片。", "Unlock for life to browse all cards.")
+            settings.text("免费版可翻阅最近 3 天。永久解锁，自由翻阅全年 365 页经典。",
+                          "Free includes the past 3 days. Unlock for life to browse all 365 days.")
         case .yearbookLimit:
             settings.text("永久解锁，可查看完整年度册。", "Unlock for life to browse the full yearbook.")
         case .wallpaperLimit:
-            settings.text("永久解锁，可查看所有壁纸、切换排版并高清导出。",
-                          "Unlock for life to view all wallpapers, change layouts, and export in HD.")
-        case .settings, .widgetDisplay:
+            settings.text("永久解锁，可浏览全部 365 张壁纸并高清导出。",
+                          "Unlock for life to browse all 365 wallpapers and export in HD.")
+        case .widgetDisplay:
+            settings.text("永久解锁，桌面小组件每日自动换插画，并显示当日经典语录。",
+                          "Unlock for life for daily artwork and quote updates on your Home Screen widgets.")
+        case .topicLibrary:
+            settings.text("免费版每个专题可试读前 2 篇。永久解锁，畅读全部 6 大专题 365 篇精解。",
+                          "Free includes the first 2 entries per topic. Unlock for life to explore all 6 topics and 365 quotes.")
+        case .searchLimit:
+            settings.text("免费版搜索可查看前 2 条结果。永久解锁，全文检索全部 365 篇语录与解读。",
+                          "Free search shows the first 2 matches. Unlock for life to search all 365 quotes and readings.")
+        case .bookmarkLimit:
+            settings.text("免费版最多可收藏 3 篇语录并试写批注。永久解锁，无限收藏并记录个人感悟。",
+                          "Free includes up to 3 saved quotes and reflections. Unlock for life for unlimited saves and personal notes.")
+        case .shareCardStudio:
+            settings.text("永久解锁，畅享 4 套复古日签模板与无水印高清分享。",
+                          "Unlock for life for all 4 share card templates and watermark-free export.")
+        case .widgetPin:
+            settings.text("永久解锁，可将最喜欢的一页固定到桌面小组件，抬头即见座右铭。",
+                          "Unlock for life to pin your favorite page to your Home Screen widget.")
+        case .appIcon:
+            settings.text("永久解锁，可自由切换 4 套东方复古主题 App 图标。",
+                          "Unlock for life to switch between 4 vintage app icons.")
+        case .settings, .onboarding:
             nil
         }
     }
@@ -775,12 +1222,19 @@ struct V2LifetimePaywallView: View {
             }
             .ignoresSafeArea()
         }
-        .onAppear { AppAnalytics.log(.paywallViewed) }
+        .onAppear {
+            guard !recordedImpression else { return }
+            recordedImpression = true
+            AppAnalytics.log(.paywallViewed, hasAccess: settings.hasFullAccess, paywall: context)
+        }
         .navigationTitle("")
         .settingsInlineNavigation(title: "")
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button { dismiss() } label: {
+                Button {
+                    AppAnalytics.log(.paywallClosed, paywall: context)
+                    dismiss()
+                } label: {
                     Image(systemName: "xmark")
                         .font(.system(size: 21, weight: .regular))
                         .foregroundStyle(CalendarPalette.secondaryInk)
@@ -878,9 +1332,10 @@ struct V2LifetimePaywallView: View {
         #if os(iOS)
         Task {
             if settings.fullAccessProduct == nil {
+                AppAnalytics.log(.productRetry, paywall: context)
                 await settings.loadFullAccessProduct()
             } else {
-                handleStoreResult(await settings.purchaseFullAccess())
+                handleStoreResult(await settings.purchaseFullAccess(from: context))
             }
         }
         #else
@@ -892,7 +1347,7 @@ struct V2LifetimePaywallView: View {
         #if os(iOS)
         guard restoreWaitTask == nil else { return }
         restoreWaitTask = Task {
-            let result = await settings.restoreFullAccess()
+            let result = await settings.restoreFullAccess(from: context)
             guard !Task.isCancelled else { return }
             restoreWaitTask = nil
             handleStoreResult(result)
@@ -977,7 +1432,7 @@ struct V2LifetimePaywallView: View {
     private var benefits: some View {
         VStack(spacing: 12) {
             ForEach(FullAccessBenefit.all) { item in
-                benefit(item.chinese, item.english, icon: item.icon)
+                FullAccessBenefitRow(item: item)
             }
         }
         .padding(.horizontal, 14)
@@ -1003,11 +1458,11 @@ struct V2LifetimePaywallView: View {
                     }
                     .disabled(isStoreBusy)
                 }
-                NavigationLink { LegalDocumentPage(document: .purchase) } label: {
+                NavigationLink { LegalDocumentPage(document: .purchase, source: .paywall) } label: {
                     Text(settings.text("购买协议", "Purchase Terms"))
                         .frame(minHeight: 44)
                 }
-                NavigationLink { LegalDocumentPage(document: .privacy) } label: {
+                NavigationLink { LegalDocumentPage(document: .privacy, source: .paywall) } label: {
                     Text(settings.text("隐私政策", "Privacy Policy"))
                         .frame(minHeight: 44)
                 }
@@ -1053,27 +1508,27 @@ struct V2LifetimePaywallView: View {
         .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
         .shadow(color: CalendarPalette.secondaryInk.opacity(0.2), radius: 10, x: 0, y: 6)
     }
+}
 
-    private func benefit(_ chinese: String, _ english: String, icon: String) -> some View {
-        HStack(spacing: 16) {
-            Image("CalendarIcon-\(icon)-Candidate")
-                .renderingMode(.template)
-                .resizable().scaledToFit()
-                .frame(width: 30, height: 34)
-                .foregroundStyle(CalendarPalette.vermilion)
-                .accessibilityHidden(true)
-            Rectangle().fill(CalendarPalette.secondaryInk.opacity(0.55))
-                .frame(width: 0.5, height: 26)
-                .accessibilityHidden(true)
-            Text(settings.text(chinese, english))
-                .font(CalendarTypography.font(isChinese ? .chineseTitle : .englishQuote, size: 16))
-                .foregroundStyle(CalendarPalette.ink)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
+#if os(iOS)
+struct FullAccessButton: View {
+    static let containerWidth: CGFloat = 560
+    static let horizontalInset: CGFloat = 24
+
+    let title: String
+    let unlocked: Bool
+    var isProcessing = false
+    let emphasized: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            PaywallPurchaseButtonLabel(title: title, unlocked: unlocked, isProcessing: isProcessing)
         }
-        .accessibilityElement(children: .combine)
+        .buttonStyle(PaywallPurchaseButtonStyle(emphasized: emphasized))
     }
 }
+#endif
 
 struct PaywallPurchaseButtonLabel: View {
     let title: String
@@ -1211,6 +1666,7 @@ enum LegalDocument: String, CaseIterable, Identifiable {
 struct LegalDocumentPage: View {
     @EnvironmentObject private var settings: AppSettingsLibrary
     let document: LegalDocument?
+    var source: AppAnalytics.Source = .settings
 
     var body: some View {
         Group {
@@ -1224,6 +1680,7 @@ struct LegalDocumentPage: View {
                 RemoteLegalBrowser()
             }
         }
+        .onAppear { AppAnalytics.log(.legalOpened, source: source, document: document) }
         .settingsInlineNavigation(title: document?.title(settings) ?? settings.text("苹果标准许可协议", "Apple Standard EULA"))
 
     }

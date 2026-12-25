@@ -10,10 +10,28 @@ import WidgetKit
 enum WidgetArtworkImages {
     private static let cache: NSCache<NSString, UIImage> = {
         let result = NSCache<NSString, UIImage>()
-        result.totalCostLimit = 8 * 1024 * 1024
+        result.totalCostLimit = 4 * 1024 * 1024
         result.countLimit = 2
         return result
     }()
+    private static var dimensionCache: [String: CGSize] = [:]
+
+    static func pixelSize(of page: ArtworkPage) -> CGSize {
+        if let cached = dimensionCache[page.filename] { return cached }
+        guard let url = DailyArtworkCatalog.directory?.appendingPathComponent(page.filename),
+              let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? CGFloat,
+              let height = properties[kCGImagePropertyPixelHeight] as? CGFloat,
+              width > 0, height > 0 else {
+            return CGSize(width: 1024, height: 1536)
+        }
+        let orientation = (properties[kCGImagePropertyOrientation] as? UInt32) ?? 1
+        let swapped = orientation >= 5 && orientation <= 8
+        let result = swapped ? CGSize(width: height, height: width) : CGSize(width: width, height: height)
+        dimensionCache[page.filename] = result
+        return result
+    }
 
     static func image(_ page: ArtworkPage, maxPixels: Int) -> UIImage? {
         let key = "\(page.id)-\(maxPixels)" as NSString
@@ -28,6 +46,43 @@ enum WidgetArtworkImages {
         let image = UIImage(cgImage: decoded)
         cache.setObject(image, forKey: key, cost: decoded.bytesPerRow * decoded.height)
         return image
+    }
+
+    /// Pre-crops and downsamples the artwork to the widget's exact visible bounds (@2x)
+    /// so WidgetKit never rejects an oversized backing image or hits its 30 MB Jetsam limit during resizes.
+    static func croppedImage(page: ArtworkPage, size: CGSize, crop: WidgetArtworkCrop,
+                             fittingIllustration: Bool) -> UIImage? {
+        guard size.width > 0, size.height > 0 else { return nil }
+        let renderScale: CGFloat = 2
+        let targetWidth = max(1, Int((size.width * renderScale).rounded()))
+        let targetHeight = max(1, Int((size.height * renderScale).rounded()))
+        let key = "\(page.id)-crop-\(targetWidth)x\(targetHeight)-\(fittingIllustration ? 1 : 0)" as NSString
+        if let cached = cache.object(forKey: key) { return cached }
+
+        let neededMaxPixels = min(1024, max(360, Int(ceil(max(crop.width, crop.height) * renderScale))))
+        guard let url = DailyArtworkCatalog.directory?.appendingPathComponent(page.filename),
+              let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let decoded = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: neededMaxPixels
+              ] as CFDictionary) else { return nil }
+
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = false
+        let canvasSize = CGSize(width: targetWidth, height: targetHeight)
+        let rendered = UIGraphicsImageRenderer(size: canvasSize, format: format).image { _ in
+            let drawRect = CGRect(
+                x: -crop.left * crop.width * renderScale,
+                y: -crop.top * crop.height * renderScale,
+                width: crop.width * renderScale,
+                height: crop.height * renderScale
+            )
+            UIImage(cgImage: decoded).draw(in: drawRect)
+        }
+        cache.setObject(rendered, forKey: key, cost: targetWidth * targetHeight * 4)
+        return rendered
     }
 }
 
@@ -95,39 +150,30 @@ struct WidgetArtworkCrop {
 private struct WidgetArtworkBackground: View {
     let page: ArtworkPage
     let size: CGSize
-    let maxPixels: Int
+    let crop: WidgetArtworkCrop
     var fittingIllustration = false
 
     var body: some View {
-        if let image = WidgetArtworkImages.image(page, maxPixels: maxPixels),
+        if let image = WidgetArtworkImages.croppedImage(page: page, size: size, crop: crop,
+                                                        fittingIllustration: fittingIllustration),
            size.width > 0, size.height > 0 {
-            let crop = WidgetArtworkCrop(page: page, size: size, imageSize: image.size, fittingIllustration: fittingIllustration)
+            let content = Image(uiImage: image)
+                .resizable()
+                .frame(width: size.width, height: size.height)
+                .accessibilityHidden(true)
             if fittingIllustration {
-                Image(uiImage: image)
-                    .resizable()
-                    .frame(width: crop.width, height: crop.height)
-                    .offset(x: -crop.left * crop.width, y: -crop.top * crop.height)
-                    .frame(width: size.width, height: size.height, alignment: .topLeading)
-                    .mask {
-                        HStack(spacing: 0) {
-                            Color.clear.frame(width: size.width / 3)
-                            LinearGradient(stops: [.init(color: .clear, location: 0),
-                                                   .init(color: .black, location: 0.06),
-                                                   .init(color: .black, location: 1)],
-                                           startPoint: .leading, endPoint: .trailing)
-                        }
+                content.mask {
+                    HStack(spacing: 0) {
+                        Color.clear.frame(width: size.width / 3)
+                        LinearGradient(stops: [.init(color: .clear, location: 0),
+                                               .init(color: .black, location: 0.06),
+                                               .init(color: .black, location: 1)],
+                                       startPoint: .leading, endPoint: .trailing)
                     }
-                    .clipped()
-                    .accessibilityHidden(true)
+                }
+                .clipped()
             } else {
-                Image(uiImage: image)
-                    .resizable()
-                    .frame(width: crop.width, height: crop.height)
-                    .mask { Rectangle() }
-                    .offset(x: -crop.left * crop.width, y: -crop.top * crop.height)
-                    .frame(width: size.width, height: size.height, alignment: .topLeading)
-                    .clipped()
-                    .accessibilityHidden(true)
+                content.clipped()
             }
         }
     }
@@ -209,70 +255,84 @@ enum WidgetQuoteLayoutDiagnostics {
 
 #endif
 
-private struct WidgetQuietQuoteLayout: Layout {
-    let size: CGSize
-    let crop: WidgetArtworkCrop
-    let composition: ArtworkWidgetComposition?
-    let region: ArtworkIllustrationRegion?
-    let inset: CGFloat
-    let leadingInset: CGFloat
-    let bottomInset: CGFloat
-    let gap: CGFloat
-    let medium: Bool
-    let hasHeader: Bool
-    let minimumHeaderWidth: CGFloat
-    let artworkLeading: CGFloat
-    let candidates: [WidgetQuoteCandidate]
+private struct ResolvedWidgetQuote {
+    let rect: CGRect
+    let fontSize: CGFloat
+    let lines: [String]
+    let truncates: Bool
+}
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { size }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        guard subviews.count == candidates.count + 1 else { return }
+@MainActor
+private enum WidgetQuoteSolver {
+    static func resolve(
+        quote: String,
+        locale: Locale,
+        size: CGSize,
+        crop: WidgetArtworkCrop,
+        composition: ArtworkWidgetComposition?,
+        region: ArtworkIllustrationRegion?,
+        inset: CGFloat,
+        leadingInset: CGFloat,
+        bottomInset: CGFloat,
+        gap: CGFloat,
+        medium: Bool,
+        small: Bool,
+        hasHeader: Bool,
+        headerSize: CGSize,
+        artworkLeading: CGFloat,
+        candidates: [WidgetQuoteCandidate]
+    ) -> ResolvedWidgetQuote? {
+        guard !candidates.isEmpty else { return nil }
         let width = max(1, size.width - leadingInset - inset)
-        let headerWidth = hasHeader ? min(width, max(minimumHeaderWidth, subviews[0].sizeThatFits(.unspecified).width)) : 0
-        let header = hasHeader ? subviews[0].sizeThatFits(ProposedViewSize(width: headerWidth, height: nil)) : .zero
-        subviews[0].place(at: CGPoint(x: bounds.minX + leadingInset, y: bounds.minY + inset),
-                          proposal: ProposedViewSize(width: headerWidth, height: header.height))
-        guard !candidates.isEmpty else { return }
-        let top = inset + (hasHeader ? header.height + gap : 0)
+        let top = inset + (hasHeader ? headerSize.height + gap : 0)
         let free = CGRect(x: leadingInset, y: top, width: width,
                           height: max(1, size.height - bottomInset - top))
-        let grid = WidgetQuietnessGrid(composition: composition, region: region, crop: crop, size: size, artworkLeading: artworkLeading)
+        let grid = WidgetQuietnessGrid(composition: composition, region: region, crop: crop,
+                                       size: size, artworkLeading: artworkLeading)
         var areas = [free]
-        let sideX = leadingInset + headerWidth + (medium ? 12 : gap)
+        let sideX = leadingInset + headerSize.width + (medium ? 12 : gap)
         if hasHeader, size.width - inset - sideX >= 88 {
             areas.append(CGRect(x: sideX, y: inset, width: size.width - inset - sideX,
                                 height: max(1, size.height - inset - bottomInset)))
         }
-        // Measure the exact wrapped text that will be drawn, without a second fitting pass.
-        let measured = candidates.enumerated().map { index, candidate in
-            subviews[index + 1].sizeThatFits(ProposedViewSize(width: candidate.width, height: candidate.truncates ? free.height : nil))
+
+        let chinese = locale.calendarIsChinese
+        var measured: [(height: CGFloat, lines: [String])] = []
+        measured.reserveCapacity(candidates.count)
+        for candidate in candidates {
+            if candidate.truncates {
+                measured.append((free.height, []))
+            } else {
+                let layout = measureQuote(quote, chinese: chinese, fontSize: candidate.fontSize,
+                                          width: candidate.width, medium: medium, small: small)
+                measured.append(layout)
+            }
         }
+
         let fitting = candidates.indices.filter { index in
             areas.contains { candidates[index].width <= $0.width + 0.5 && measured[index].height <= $0.height }
         }
         let complete = fitting.filter { !candidates[$0].truncates }
         let largestFittingFont = fitting.map { candidates[$0].fontSize }.max() ?? 1
-        // Prefer regular type. In compact mode preserve the largest legible size
-        // before optimizing placement over the artwork.
         let allowed = Set(medium
             ? complete.filter { candidates[$0].fontSize >= min(13, largestFittingFont) }
             : (complete.isEmpty ? fitting : complete))
+
         var bestScore = CGFloat.infinity
-        var chosen = free
-        var chosenIndex = 1
+        var chosenRect = free
+        var chosenIndex = 0
         for area in areas {
             for (index, candidate) in candidates.enumerated() {
-                let textSize = measured[index]
+                let textHeight = measured[index].height
                 guard allowed.contains(index), candidate.width <= area.width + 0.5,
-                      textSize.height <= area.height else { continue }
+                      textHeight <= area.height else { continue }
                 let xRange = max(0, area.width - candidate.width)
-                let yRange = max(0, area.height - textSize.height)
+                let yRange = max(0, area.height - textHeight)
                 for column in 0...(xRange > 1 ? 4 : 0) {
-                    for row in 0...(yRange > 1 ? 16 : 0) {
+                    for row in 0...(yRange > 1 ? 12 : 0) {
                         let rect = CGRect(x: area.minX + xRange * CGFloat(column) / 4,
-                                          y: area.minY + yRange * CGFloat(row) / 16,
-                                          width: candidate.width, height: textSize.height)
+                                          y: area.minY + yRange * CGFloat(row) / 12,
+                                          width: candidate.width, height: textHeight)
                         let surrounding = rect.insetBy(dx: -3, dy: -3).intersection(area)
                         let overlap = grid.faceOverlap(in: rect)
                         let facePenalty: CGFloat = overlap > 0 ? 1000 + overlap * 100 : 0
@@ -283,26 +343,96 @@ private struct WidgetQuietQuoteLayout: Layout {
                             + CGFloat(column) * 0.002
                         if score < bestScore {
                             bestScore = score
-                            chosen = rect
-                            chosenIndex = index + 1
+                            chosenRect = rect
+                            chosenIndex = index
                         }
                     }
                 }
             }
         }
+
+        let selected = candidates[chosenIndex]
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("--widget-quiet-layout-qa") {
-            let selected = candidates[chosenIndex - 1]
             WidgetQuoteLayoutDiagnostics.last = (selected.fontSize, selected.truncates)
         }
         #endif
-        // Fixed-width candidates preserve wrapping during measurement; draw only the selected one.
-        for index in 1..<subviews.count where index != chosenIndex {
-            subviews[index].place(at: CGPoint(x: bounds.minX - size.width * 4, y: bounds.minY - size.height * 4),
-                                  proposal: ProposedViewSize(width: candidates[index - 1].width, height: 1))
+        return ResolvedWidgetQuote(
+            rect: chosenRect,
+            fontSize: selected.fontSize,
+            lines: measured[chosenIndex].lines,
+            truncates: selected.truncates
+        )
+    }
+
+    static func measureHeader(
+        showsDate: Bool,
+        dayText: String,
+        daySize: CGFloat,
+        monthText: String,
+        metadataSize: CGFloat,
+        lunarText: String?,
+        lunarSize: CGFloat,
+        spacing: CGFloat,
+        minimumHeaderWidth: CGFloat,
+        maxWidth: CGFloat
+    ) -> CGSize {
+        var width: CGFloat = 0
+        var height: CGFloat = 0
+        var itemCount = 0
+        if showsDate {
+            let dayFont = CalendarTypography.uiFont(.date, size: daySize)
+            let dayWidth = ceil((dayText as NSString).size(withAttributes: [.font: dayFont]).width)
+            let monthFont = CalendarTypography.uiFont(.chineseTitle, size: metadataSize)
+            let monthWidth = ceil((monthText as NSString).size(withAttributes: [.font: monthFont]).width)
+            let monthHeight = ceil(monthFont.lineHeight)
+            width = max(width, dayWidth, monthWidth)
+            height += daySize * 0.82 + spacing + monthHeight
+            itemCount += 2
         }
-        subviews[chosenIndex].place(at: CGPoint(x: bounds.minX + chosen.minX, y: bounds.minY + chosen.minY),
-                          proposal: ProposedViewSize(width: chosen.width, height: medium ? nil : chosen.height))
+        if let lunarText {
+            let lunarFont = CalendarTypography.uiFont(.chineseBody, size: lunarSize)
+            let lunarSizeBox = (lunarText as NSString).size(withAttributes: [.font: lunarFont])
+            width = max(width, ceil(lunarSizeBox.width))
+            height += (itemCount > 0 ? spacing : 0) + ceil(lunarSizeBox.height)
+        }
+        return CGSize(width: min(maxWidth, max(minimumHeaderWidth, width)), height: height)
+    }
+
+    private static func measureQuote(
+        _ quote: String,
+        chinese: Bool,
+        fontSize: CGFloat,
+        width: CGFloat,
+        medium: Bool,
+        small: Bool
+    ) -> (height: CGFloat, lines: [String]) {
+        let font = CalendarTypography.uiFont(chinese ? .chineseQuote : .englishQuote, size: fontSize)
+        if medium {
+            let text = NSAttributedString(string: quote, attributes: [.font: font])
+            let typesetter = CTTypesetterCreateWithAttributedString(text)
+            var lines: [String] = []
+            var start = 0
+            let breakWidth = max(1, Double(width - fontSize * (chinese ? 0.6 : 1)))
+            while start < text.length {
+                let count = CTTypesetterSuggestLineBreak(typesetter, start, breakWidth)
+                let range = count > 0 ? NSRange(location: start, length: count)
+                    : (quote as NSString).rangeOfComposedCharacterSequence(at: start)
+                lines.append((quote as NSString).substring(with: range).trimmingCharacters(in: .whitespacesAndNewlines))
+                start = NSMaxRange(range)
+            }
+            let compact = fontSize < 13
+            let lineHeight = compact ? fontSize * 1.15 : ceil(font.lineHeight)
+            return (CGFloat(max(1, lines.count)) * lineHeight, lines)
+        }
+        let bounds = (quote as NSString).boundingRect(
+            with: CGSize(width: width, height: .greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin, .usesFontLeading],
+            attributes: [.font: font],
+            context: nil
+        )
+        let height = small ? ceil(bounds.height * 1.04) : ceil(bounds.height + 2)
+        return (height, [])
     }
 }
 
@@ -327,12 +457,16 @@ struct ArtworkWidgetView: View {
 
     var paper: Color { widgetArtworkColor(page.paperColor) }
     private var accent: Color { widgetArtworkColor(page.dateColor) }
-    private var lunarDate: String? { locale.calendarIsChinese && display.showsLunarDate ? WidgetArtworkDate.lunar(date) : nil }
+    private var lunarDate: String? {
+        guard locale.calendarIsChinese && display.showsLunarDate else { return nil }
+        return WidgetArtworkDate.lunar(date).map { locale.calendarChinese($0) }
+    }
     private var small: Bool { family == .systemSmall }
     private var medium: Bool { family == .systemMedium }
     // Use the target family, including when its iPad layout is previewed on iPhone.
     private var iPadWide: Bool { family == .systemExtraLarge }
-    private var fitsHorizontalArtwork: Bool { medium || iPadWide }
+    private var hasForegroundText: Bool { display.showsDate || lunarDate != nil || visibleQuote != nil }
+    private var fitsHorizontalArtwork: Bool { (medium || iPadWide) && hasForegroundText }
     private var dateSizeIncrease: CGFloat { iPadWide ? 2 : 0 }
     private var metadataSizeIncrease: CGFloat { iPadWide ? 3 : 0 }
     private var quoteSizeIncrease: CGFloat { iPadWide ? 9 : 0 }
@@ -340,10 +474,13 @@ struct ArtworkWidgetView: View {
 
     var body: some View {
         GeometryReader { geometry in
+            let imageSize = WidgetArtworkImages.pixelSize(of: page)
+            let crop = WidgetArtworkCrop(page: page, size: geometry.size, imageSize: imageSize,
+                                         fittingIllustration: fitsHorizontalArtwork)
             ZStack(alignment: .topLeading) {
-                WidgetArtworkBackground(page: page, size: geometry.size, maxPixels: small ? 640 : 1200,
+                WidgetArtworkBackground(page: page, size: geometry.size, crop: crop,
                                         fittingIllustration: fitsHorizontalArtwork)
-                foreground(size: geometry.size)
+                foreground(size: geometry.size, crop: crop)
             }
         }
         .background(paper)
@@ -358,15 +495,15 @@ struct ArtworkWidgetView: View {
     }
 
     @ViewBuilder
-    private func foreground(size: CGSize) -> some View {
+    private func foreground(size: CGSize, crop: WidgetArtworkCrop) -> some View {
         if keepsPortraitLayout {
             topAlignedForeground(size: size)
         } else {
-            adaptiveForeground(size: size)
+            adaptiveForeground(size: size, crop: crop)
         }
     }
 
-    private func adaptiveForeground(size: CGSize) -> some View {
+    private func adaptiveForeground(size: CGSize, crop: WidgetArtworkCrop) -> some View {
         let inset: CGFloat = small ? min(10, size.width * 0.06) : (medium ? 12 : 16)
         let leadingInset = inset + leadingInsetIncrease
         let availableWidth = max(1, size.width - leadingInset - inset)
@@ -387,48 +524,112 @@ struct ArtworkWidgetView: View {
             }
         }
         if medium {
-            // Keep full-width and beside-date options even for the longest translations.
             for width in quoteWidths.prefix(4) {
                 for pointSize in stride(from: 12, through: 8, by: -1) {
                     candidates.append(WidgetQuoteCandidate(width: width, fontSize: CGFloat(pointSize)))
                 }
             }
         } else if visibleQuote != nil {
-            // Only used when no full quotation fits at the minimum readable size.
             candidates.append(WidgetQuoteCandidate(width: availableWidth, fontSize: minimumQuoteSize, truncates: true))
         }
         let bottomInset: CGFloat = medium ? 18 : inset
         let metadataSize = (small || medium ? 12 : 18) + metadataSizeIncrease
+        let lunarSize = (small || medium ? 9 : 13) + metadataSizeIncrease
+        let headerSpacing: CGFloat = small || medium ? 3 : 6
+        let hasHeader = display.showsDate || lunarDate != nil
+        let minimumHeaderWidth: CGFloat = display.showsDate && !medium ? metadataSize * 9 : 0
+        let monthText = locale.calendarIsChinese
+            ? "\(date.month)月 · \(weekday)"
+            : date.displayDate(locale: locale, template: "MMMEEE")
+        let headerSize = hasHeader
+            ? WidgetQuoteSolver.measureHeader(
+                showsDate: display.showsDate,
+                dayText: String(date.day),
+                daySize: daySize,
+                monthText: monthText,
+                metadataSize: metadataSize,
+                lunarText: lunarDate,
+                lunarSize: lunarSize,
+                spacing: headerSpacing,
+                minimumHeaderWidth: minimumHeaderWidth,
+                maxWidth: availableWidth
+            )
+            : .zero
+        let resolvedQuote = visibleQuote.flatMap { quoteText in
+            WidgetQuoteSolver.resolve(
+                quote: quoteText,
+                locale: locale,
+                size: size,
+                crop: crop,
+                composition: page.widgetComposition,
+                region: page.illustrationRegion,
+                inset: inset,
+                leadingInset: leadingInset,
+                bottomInset: bottomInset,
+                gap: medium ? 6 : (small ? 8 : 12),
+                medium: medium,
+                small: small,
+                hasHeader: hasHeader,
+                headerSize: headerSize,
+                artworkLeading: fitsHorizontalArtwork ? size.width / 3 : 0,
+                candidates: candidates
+            )
+        }
 
-        let imageSize = WidgetArtworkImages.image(page, maxPixels: small ? 640 : 1200)?.size
-            ?? CGSize(width: 1024, height: 1536)
-        let crop = WidgetArtworkCrop(page: page, size: size, imageSize: imageSize, fittingIllustration: fitsHorizontalArtwork)
-        return WidgetQuietQuoteLayout(size: size, crop: crop, composition: page.widgetComposition,
-                                      region: page.illustrationRegion, inset: inset, leadingInset: leadingInset,
-                                      bottomInset: bottomInset, gap: medium ? 6 : (small ? 8 : 12),
-                                      medium: medium, hasHeader: display.showsDate || lunarDate != nil,
-                                      // WidgetKit may underestimate the intrinsic date width on the Home Screen.
-                                      minimumHeaderWidth: display.showsDate && !medium ? metadataSize * 9 : 0,
-                                      artworkLeading: fitsHorizontalArtwork ? size.width / 3 : 0, candidates: candidates) {
-            VStack(alignment: .leading, spacing: small || medium ? 3 : 6) {
-                if display.showsDate {
-                    dayLabel(size: daySize)
-                    monthLabel(size: metadataSize)
+        return ZStack(alignment: .topLeading) {
+            if hasHeader {
+                VStack(alignment: .leading, spacing: headerSpacing) {
+                    if display.showsDate {
+                        dayLabel(size: daySize)
+                        monthLabel(size: metadataSize)
+                    }
+                    lunarLabel(size: lunarSize)
                 }
-                lunarLabel(size: (small || medium ? 9 : 13) + metadataSizeIncrease)
+                .frame(width: headerSize.width, alignment: .leading)
+                .fixedSize(horizontal: medium, vertical: true)
+                .offset(x: leadingInset, y: inset)
             }
-            .fixedSize(horizontal: medium, vertical: true)
-            ForEach(candidates.indices, id: \.self) { index in
-                let candidate = candidates[index]
-                if candidate.truncates {
-                    readableQuoteFallback(visibleQuote ?? "", size: candidate.fontSize)
-                        .frame(width: candidate.width, alignment: .leading)
-                } else {
-                    quoteLabel(visibleQuote ?? "", size: candidate.fontSize, width: candidate.width)
-                        .frame(width: candidate.width, alignment: .leading)
-                        .fixedSize(horizontal: false, vertical: true)
+            if let resolvedQuote, let quoteText = visibleQuote {
+                Group {
+                    if resolvedQuote.truncates {
+                        readableQuoteFallback(quoteText, size: resolvedQuote.fontSize)
+                            .frame(width: resolvedQuote.rect.width, height: resolvedQuote.rect.height, alignment: .topLeading)
+                    } else if medium, !resolvedQuote.lines.isEmpty {
+                        renderedMediumLines(resolvedQuote.lines, size: resolvedQuote.fontSize)
+                            .frame(width: resolvedQuote.rect.width, alignment: .topLeading)
+                    } else {
+                        quoteLabel(quoteText, size: resolvedQuote.fontSize, width: resolvedQuote.rect.width)
+                            .frame(width: resolvedQuote.rect.width, alignment: .topLeading)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
+                .offset(x: resolvedQuote.rect.minX, y: resolvedQuote.rect.minY)
             }
+        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+    }
+
+    @ViewBuilder
+    private func renderedMediumLines(_ lines: [String], size: CGFloat) -> some View {
+        let ink = widgetArtworkColor(page.quoteColor)
+        let halo = contrastingQuoteHalo(for: ink)
+        let compact = size < 13
+        let font = CalendarTypography.font(locale.calendarIsChinese ? .chineseQuote : .englishQuote, size: size)
+        let stack = VStack(alignment: .leading, spacing: 0) {
+            ForEach(lines.indices, id: \.self) { index in
+                Text(verbatim: lines[index])
+                    .font(font)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+        }
+        .foregroundStyle(ink)
+        .shadow(color: halo, radius: compact ? 0.4 : 0.7)
+        .shadow(color: halo.opacity(0.9), radius: compact ? 0.8 : max(1.3, size * 0.12))
+        if #available(iOS 26, *), compact {
+            stack.lineHeight(.exact(points: size * 1.15))
+        } else {
+            stack
         }
     }
 
@@ -648,9 +849,11 @@ struct ArtworkLockWidgetView: View {
 
     private var lockArtwork: some View {
         GeometryReader { geometry in
+            let imageSize = WidgetArtworkImages.pixelSize(of: page)
+            let crop = WidgetArtworkCrop(page: page, size: geometry.size, imageSize: imageSize)
             Rectangle().fill(Color.primary)
                 .mask {
-                    WidgetArtworkBackground(page: page, size: geometry.size, maxPixels: 640)
+                    WidgetArtworkBackground(page: page, size: geometry.size, crop: crop)
                         .saturation(0).colorInvert()
                         .brightness(inkMaskBrightness).contrast(8).luminanceToAlpha()
                 }

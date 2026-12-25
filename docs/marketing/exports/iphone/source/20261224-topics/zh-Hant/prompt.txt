@@ -1,0 +1,11 @@
+Edit the supplied transparent promotional artwork into a matching localized edition. Reproduce the complete single freestanding product still life in portrait 2:3, on a fully TRANSPARENT ALPHA canvas, same scale, exact object proportions, framing and composition as the reference. No external title, wall, red background, matte frame or backdrop. Keep the straight-on black titanium phone with 9:41 status bar and centered island, ivory UI with tiny red underline, neat search field, two tabs, and exactly six separate horizontal woodcut strips (in order red mountains and sun, dark green windswept pine, navy magnifier and book, vermilion team rowing, green writing nib on open notebook, blue lantern). Maintain their order, right aligned engravings, large dark serif left labels. Keep the upper right red plum branch, and the front slightly tilted antique cream quotation bookmark across phone base: copper eyelet and scarlet ribbon, red calligraphic text on left, young reader in grey cap and uniform reading by a bright oil lamp on right, autumn leaves, layered blue mountains, tiny embroidered red silk pouch with gold pine and tassel at lower left, polished fountain pen across bottom. Show all of the pen, tassel and flowers inside frame. Retain the original lighting, fine texture, linework, sophisticated realism, warm subtle paper tone, strong contrast and sharp, beautiful typography. Only change lettering. Render every string below exactly once in specified position without quotation marks, no additions, no extra numbers except time. Preserve all six labels, no clipping. Traditional Chinese edition 繁體中文. Use only proper Traditional Chinese glyphs in the Songti serif. Important: even subtle changes from simplified characters MUST be applied everywhere. UI heading “錦囊”. Search placeholder “搜索語錄、出處或關鍵詞”. Tabs “專題錦囊” and “我的收藏”. Six left labels in order from top down:
+抓主要矛盾
+論持久戰
+調查研究
+團結與帶隊
+批評與複盤
+獨立與星火
+On the bookmark write these exact two lines of large elegant dark red traditional Chinese brush script:
+如果要看前途，
+一定要看歷史。
+Check glyphs 錦 專 題 論 戰 調 團 結 與 帶 隊 評 複 盤 獨 歷 carefully.

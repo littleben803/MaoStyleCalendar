@@ -2,6 +2,7 @@ import SwiftUI
 import Accessibility
 import CalendarCore
 #if os(iOS)
+import StoreKit
 import UIKit
 #endif
 
@@ -9,6 +10,7 @@ struct RootTabView: View {
     @Environment(\.scenePhase) private var scenePhase
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @State private var presentsPhoneDetail = false
     #endif
     @State private var widgetReviewSuppressed = false
     @State private var selection: AppTab = .today
@@ -21,6 +23,7 @@ struct RootTabView: View {
     @State private var routeRevision = 0
     @State private var showsTodayPaywall = false
     @State private var pendingTodayDate: Date?
+    @State private var todayPaywallContext = AppAnalytics.Paywall(scene: .todayCardLimit, entry: .dayLimit, source: .today)
     @EnvironmentObject private var settings: AppSettingsLibrary
 
     private var canBrowseAllTodayCards: Bool {
@@ -48,6 +51,15 @@ struct RootTabView: View {
                     compactTabs
                 }
             }
+            .allowsHitTesting(!presentsPhoneDetail)
+            .accessibilityHidden(presentsPhoneDetail)
+            .blur(radius: presentsPhoneDetail ? 5 : 0)
+            .overlayPreferenceValue(PhoneQuoteDetailKey.self) { detail in
+                PhoneQuoteDetailLayer(detail: detail)
+                    .onChange(of: detail != nil, initial: true) { _, presented in
+                        presentsPhoneDetail = presented
+                    }
+            }
             .background {
                 if #available(iOS 27.1, *) {
                     DuoHingeObserver { hingeIsOpen = $0 }
@@ -70,7 +82,7 @@ struct RootTabView: View {
         .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in refreshTodayAccess() }
         .onChange(of: canBrowseAllTodayCards) { _, _ in refreshTodayAccess() }
         .onChange(of: selection, initial: true) { _, tab in
-            AppAnalytics.screen(String(describing: tab))
+            AppAnalytics.screen(tab)
         }
         .onOpenURL(perform: openRoute)
         #if os(iOS)
@@ -102,6 +114,7 @@ struct RootTabView: View {
             if let argument = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix("--review-tab=") }) {
                 switch argument.dropFirst("--review-tab=".count) {
                 case "yearbook": selection = .yearbook
+                case "topics": selection = .topics
                 case "wallpaper": selection = .wallpaper
                 default: break
                 }
@@ -116,14 +129,19 @@ struct RootTabView: View {
         #endif
     }
 
+    #if os(iOS)
     private var compactTabs: some View {
-        TabView(selection: $selection) {
+        let detailLayout: QuoteDetailOverlay.Layout = UIDevice.current.userInterfaceIdiom == .phone ? .phone : .standard
+        return TabView(selection: $selection) {
             todayPage()
                 .tag(AppTab.today)
                 .tabItem { Label(AppTab.today.title(locale: Locale(identifier: settings.languageCode)), image: AppTab.today.image) }
-            YearbookView()
+            YearbookView(detailLayout: detailLayout)
                 .tag(AppTab.yearbook)
                 .tabItem { Label(AppTab.yearbook.title(locale: Locale(identifier: settings.languageCode)), image: AppTab.yearbook.image) }
+            TopicsAndSavedView(detailLayout: detailLayout)
+                .tag(AppTab.topics)
+                .tabItem { Label(AppTab.topics.title(locale: Locale(identifier: settings.languageCode)), image: AppTab.topics.image) }
             WallpaperWorkshopView(position: $wallpaperPosition, isActive: selection == .wallpaper)
                 .tag(AppTab.wallpaper)
                 .tabItem { Label(AppTab.wallpaper.title(locale: Locale(identifier: settings.languageCode)), image: AppTab.wallpaper.image) }
@@ -136,7 +154,6 @@ struct RootTabView: View {
         .frame(minWidth: 360, minHeight: 640)
     }
 
-    #if os(iOS)
     private var iPadNavigation: some View {
         HStack(spacing: 8) {
             capsuleTabs
@@ -204,14 +221,10 @@ struct RootTabView: View {
         .allowsHitTesting(duoDetailItem == nil)
         .overlay {
             if let item = duoDetailItem {
-                CatalogDetailOverlay(
-                    item: item,
-                    close: { duoDetailItem = nil },
-                    preservesCardAspectRatio: true
-                )
-                .ignoresSafeArea()
-                .transition(.opacity)
-                .zIndex(1)
+                QuoteDetailOverlay(content: item.content, layout: .spread) { duoDetailItem = nil }
+                    .ignoresSafeArea()
+                    .transition(.opacity)
+                    .zIndex(1)
             }
         }
         .animation(.easeInOut(duration: 0.25), value: duoDetailItem?.id)
@@ -257,6 +270,7 @@ struct RootTabView: View {
         case .today:
             todayPage(fitsTabletCalendar: usesTabletLayout)
         case .yearbook: YearbookView()
+        case .topics: TopicsAndSavedView()
         case .wallpaper: WallpaperWorkshopView(position: $wallpaperPosition, expandsPreview: usesTabletLayout)
         case .settings: settingsPage
         }
@@ -273,8 +287,8 @@ struct RootTabView: View {
             routeRevision: routeRevision,
             dateAccess: todayAccess,
             hasFullAccess: canBrowseAllTodayCards,
-            onDateLimit: requestTodayPaywall,
-            permitsReview: selection == .today && !widgetReviewSuppressed && !showsTodayPaywall && !hingeIsOpen,
+            onDateLimit: { requestTodayPaywall(for: $0) },
+            permitsReview: selection == .today && !showsTodayPaywall && !hingeIsOpen,
             usesDuoSpread: usesDuoSpread,
             fitsTabletCalendar: fitsTabletCalendar,
             fitsDuoSingleCard: fitsDuoSingleCard
@@ -283,16 +297,18 @@ struct RootTabView: View {
 
     private var todayPaywall: some View {
         #if DEBUG
-        V2LifetimePaywallView(scene: .todayCardLimit, onMockPurchase: {
+        V2LifetimePaywallView(context: todayPaywallContext, onMockPurchase: {
             settings.mockIAP = true
             finishTodayPaywall()
         })
         #else
-        V2LifetimePaywallView(scene: .todayCardLimit)
+        V2LifetimePaywallView(context: todayPaywallContext)
         #endif
     }
 
-    private func requestTodayPaywall(for date: Date) {
+    private func requestTodayPaywall(for date: Date, fromLink: Bool = false) {
+        todayPaywallContext = .init(scene: .todayCardLimit, entry: fromLink ? .dateLink : .dayLimit,
+                                    source: fromLink ? .dateLink : .today)
         pendingTodayDate = date
         showsTodayPaywall = true
     }
@@ -320,6 +336,7 @@ struct RootTabView: View {
             return
         }
 
+        AppAnalytics.log(.dateLinkOpened, source: .dateLink)
         widgetReviewSuppressed = true
         selection = .today
         refreshTodayAccess()
@@ -328,7 +345,7 @@ struct RootTabView: View {
             showsTodayPaywall = false
             showTodayDate(destination)
         } else {
-            requestTodayPaywall(for: destination)
+            requestTodayPaywall(for: destination, fromLink: true)
         }
     }
 
@@ -350,13 +367,14 @@ struct RootTabView: View {
     }
 }
 
-private enum AppTab: Hashable, CaseIterable, Identifiable {
-    case today, yearbook, wallpaper, settings
+enum AppTab: String, Hashable, CaseIterable, Identifiable {
+    case today, yearbook, topics, wallpaper, settings
     var id: Self { self }
     func title(locale: Locale) -> String {
         switch self {
         case .today: locale.calendarText("今日", "Today")
         case .yearbook: locale.calendarText("年度册", "Yearbook")
+        case .topics: locale.calendarText("锦囊", "Topics")
         case .wallpaper: locale.calendarText("壁纸", "Wallpapers")
         case .settings: locale.calendarText("设置", "Settings")
         }
@@ -365,6 +383,7 @@ private enum AppTab: Hashable, CaseIterable, Identifiable {
         switch self {
         case .today: "CalendarIcon-calendar-Candidate"
         case .yearbook: "CalendarIcon-annual-books-Candidate"
+        case .topics: "CalendarIcon-open-book-Candidate"
         case .wallpaper: "CalendarIcon-wallpaper-Candidate"
         case .settings: "CalendarIcon-settings-Candidate"
         }
@@ -439,13 +458,26 @@ struct ScreenTitle: View {
 
 private struct YearbookView: View {
     @Environment(\.locale) private var locale
+    #if os(iOS)
+    @Environment(\.requestReview) private var requestReview
+    @State private var reviewTrigger = 0
+    #endif
     private enum Action {
         case chooseYear
         case showMonth(Int)
         case openDetail(CatalogItem)
+
+        var entry: AppAnalytics.Entry {
+            switch self {
+            case .chooseYear: .year
+            case .showMonth: .month
+            case .openDetail: .detail
+            }
+        }
     }
 
     var duoDetail: Binding<CatalogItem?>? = nil
+    var detailLayout: QuoteDetailOverlay.Layout = .standard
     @EnvironmentObject private var settings: AppSettingsLibrary
     @Environment(\.scenePhase) private var scenePhase
     @State private var currentDate = try! CalendarDate.localDate()
@@ -473,6 +505,18 @@ private struct YearbookView: View {
         .fullScreenCover(isPresented: $showsPaywall, onDismiss: finishPaywall) {
             NavigationStack { paywall }
         }
+        .task(id: reviewTrigger) {
+            guard reviewTrigger > 0,
+                  selectedItem == nil,
+                  !showsPaywall,
+                  UIDevice.current.userInterfaceIdiom == .phone else { return }
+            try? await Task.sleep(for: .seconds(1.2))
+            guard !Task.isCancelled, selectedItem == nil, !showsPaywall else { return }
+            if CalendarReviewPolicy.claimIfEligible() {
+                AppAnalytics.log(.reviewRequested, source: .yearbook)
+                requestReview()
+            }
+        }
         #else
         .sheet(isPresented: $showsPaywall, onDismiss: finishPaywall) {
             NavigationStack { paywall }
@@ -495,8 +539,13 @@ private struct YearbookView: View {
                 .id("\(year)-\(month)")
             }
             if let selectedItem {
-                CatalogDetailOverlay(item: selectedItem) { self.selectedItem = nil }
-                    .transition(.opacity).zIndex(4)
+                QuoteDetailOverlay(content: selectedItem.content, layout: detailLayout) {
+                    self.selectedItem = nil
+                    #if os(iOS)
+                    reviewTrigger += 1
+                    #endif
+                }
+                .transition(.opacity).zIndex(4)
             }
         }
         .animation(.easeInOut(duration: 0.22), value: selectedItem?.id)
@@ -563,6 +612,7 @@ private struct YearbookView: View {
                 VStack(spacing: 0) {
                     ForEach((currentDate.year - 10)...(currentDate.year + 10), id: \.self) { value in
                         Button {
+                            if value != year { AppAnalytics.log(.yearChanged, source: .yearbook) }
                             selectedYear = value
                             showsYearPicker = false
                         } label: {
@@ -591,10 +641,12 @@ private struct YearbookView: View {
     }
 
     private var paywall: some View {
+        let context = AppAnalytics.Paywall(scene: .yearbookLimit, entry: pendingAction?.entry ?? .detail,
+                                           source: .yearbook)
         #if DEBUG
-        V2LifetimePaywallView(scene: .yearbookLimit, onMockPurchase: { settings.mockIAP = true })
+        return V2LifetimePaywallView(context: context, onMockPurchase: { settings.mockIAP = true })
         #else
-        V2LifetimePaywallView(scene: .yearbookLimit)
+        return V2LifetimePaywallView(context: context)
         #endif
     }
 
@@ -623,16 +675,23 @@ private struct YearbookView: View {
         let action = pendingAction
         pendingAction = nil
         if settings.hasFullAccess, let action { perform(action) }
+        #if os(iOS)
+        if selectedItem == nil, CalendarReviewPolicy.hasPendingDelightMoment {
+            reviewTrigger += 1
+        }
+        #endif
     }
 
     private func perform(_ action: Action) {
         switch action {
         case .chooseYear:
+            AppAnalytics.log(.yearPickerOpened, source: .yearbook)
             showsYearPicker = true
         case .showMonth(let value):
+            AppAnalytics.log(.monthChanged, source: .yearbook)
             selectedMonth = value
         case .openDetail(let item):
-            AppAnalytics.log(.detailOpened)
+            AppAnalytics.log(.detailOpened, source: .yearbook)
             if let duoDetail {
                 duoDetail.wrappedValue = item
             } else {
@@ -847,6 +906,14 @@ private struct WallpaperWorkshopView: View {
         case layout(WallpaperLayout)
         case export(DailyContentPack, WallpaperLayout)
         case preview(position: Int)
+
+        var entry: AppAnalytics.Entry {
+            switch self {
+            case .layout: .layout
+            case .export: .export
+            case .preview: .preview
+            }
+        }
     }
 
     // Position zero is the session anchor. Only lookup indices wrap.
@@ -859,8 +926,11 @@ private struct WallpaperWorkshopView: View {
     @State private var showsPaywall = false
     @State private var pendingAction: Action?
     @State private var phoneLayout: WallpaperLayout = .original
+    private static let freePreviewRange = -1...1
+    private static let freeBoundaryRange = -2...2
+
     private var layout: WallpaperLayout {
-        get { settings.hasFullAccess ? (duoLayout?.wrappedValue ?? phoneLayout) : .original }
+        get { duoLayout?.wrappedValue ?? phoneLayout }
         nonmutating set {
             if let duoLayout { duoLayout.wrappedValue = newValue }
             else { phoneLayout = newValue }
@@ -883,7 +953,9 @@ private struct WallpaperWorkshopView: View {
     @State private var didRunGateReview = false
     #endif
     #if os(iOS)
+    @Environment(\.requestReview) private var requestReview
     @State private var shareRequest: ShareRequest?
+    @State private var reviewTrigger = 0
     #endif
     // Browse paired illustration/quote content directly, independent of calendar allocation.
     @State private var items: [DailyContentPack] = AppCatalog.wallpaperContents
@@ -923,7 +995,7 @@ private struct WallpaperWorkshopView: View {
             }
         }
         .onChange(of: settings.hasFullAccess, initial: true) { _, hasFullAccess in
-            if !hasFullAccess, !(-3...3).contains(position), pendingAction == nil {
+            if !hasFullAccess, !Self.freeBoundaryRange.contains(position), pendingAction == nil {
                 position = 0
             }
         }
@@ -938,17 +1010,30 @@ private struct WallpaperWorkshopView: View {
             var transaction = Transaction()
             transaction.disablesAnimations = true
             withTransaction(transaction) {
-                position = direction * 2
-                scrollTarget = direction * 2
+                position = direction * 1
+                scrollTarget = direction * 1
             }
             try? await Task.sleep(for: .milliseconds(200))
             guard !Task.isCancelled else { return }
-            moveCarousel(to: direction * 3)
+            moveCarousel(to: direction * 2)
         }
         #endif
         #if os(iOS)
         .fullScreenCover(isPresented: $showsPaywall, onDismiss: finishPaywall) {
             NavigationStack { paywall }
+        }
+        .task(id: reviewTrigger) {
+            guard reviewTrigger > 0,
+                  shareRequest == nil,
+                  !showsPaywall,
+                  !isExporting,
+                  UIDevice.current.userInterfaceIdiom == .phone else { return }
+            try? await Task.sleep(for: .seconds(1.4))
+            guard !Task.isCancelled, shareRequest == nil, !showsPaywall, !isExporting else { return }
+            if CalendarReviewPolicy.claimDelightRequest() {
+                AppAnalytics.log(.reviewRequested, source: .wallpaper)
+                requestReview()
+            }
         }
         #else
         .sheet(isPresented: $showsPaywall, onDismiss: finishPaywall) {
@@ -976,9 +1061,20 @@ private struct WallpaperWorkshopView: View {
         }
         #if os(iOS)
         .sheet(item: $shareRequest) { request in
-            ActivityShareSheet(activityItems: request.activityItems) {
+            ActivityShareSheet(activityItems: request.activityItems, onSaveToPhotos: {
                 showToast(settings.text("已保存到相册", "Saved to Photos"))
-            }
+                CalendarReviewPolicy.markDelightMoment()
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(1.2))
+                    if CalendarReviewPolicy.claimDelightRequest() {
+                        AppAnalytics.log(.reviewRequested, source: .wallpaper)
+                        requestReview()
+                    }
+                }
+            }, onCompleted: { activity in
+                AppAnalytics.log(.wallpaperShared, source: .wallpaper,
+                                 option: activity == .saveToCameraRoll ? .photos : .other, layout: layout)
+            })
         }
         .alert(locale.calendarText("导出失败", "Export Failed"), isPresented: exportErrorBinding) {
             Button(locale.calendarText("知道了", "OK"), role: .cancel) {}
@@ -1015,6 +1111,7 @@ private struct WallpaperWorkshopView: View {
         }
         let item = items[selectedIndex]
         let exportLayout = layout
+        AppAnalytics.log(.wallpaperTapped, source: .wallpaper, layout: exportLayout)
         if settings.hasFullAccess {
             performExport(item, layout: exportLayout)
         } else {
@@ -1031,9 +1128,10 @@ private struct WallpaperWorkshopView: View {
             defer { isExporting = false }
             do {
                 let url = try WallpaperExporter.export(content: item, layout: exportLayout, locale: locale)
-                AppAnalytics.log(.wallpaperExported)
+                AppAnalytics.log(.wallpaperExported, source: .wallpaper, layout: exportLayout)
                 shareRequest = ShareRequest(activityItems: [url])
             } catch {
+                AppAnalytics.log(.wallpaperFailed, source: .wallpaper, layout: exportLayout)
                 exportError = (error as? WallpaperExportError)?.message(locale: locale) ?? error.localizedDescription
             }
         }
@@ -1192,10 +1290,14 @@ private struct WallpaperWorkshopView: View {
         (index % items.count + items.count) % items.count
     }
 
+    private func isPreviewUnlocked(at target: Int) -> Bool {
+        settings.hasFullAccess || Self.freePreviewRange.contains(target)
+    }
+
     @ViewBuilder
     private func carouselCard(at target: Int, relativeIndex: Int) -> some View {
         let card = preview(for: items[wrappedIndex(target)])
-        if settings.hasFullAccess {
+        if isPreviewUnlocked(at: target) {
             if duoLayout != nil, target != position {
                 Button { moveCarousel(to: target) } label: { card }
                     .buttonStyle(.plain)
@@ -1216,7 +1318,7 @@ private struct WallpaperWorkshopView: View {
     }
 
     private func openLockedPreview(at target: Int) {
-        let selected = min(3, max(-3, target))
+        let selected = min(Self.freeBoundaryRange.upperBound, max(Self.freeBoundaryRange.lowerBound, target))
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) {
@@ -1260,9 +1362,12 @@ private struct WallpaperWorkshopView: View {
     private func finishScrolling() {
         guard let target = scrollTarget else { return }
         let origin = position
+        if userScrollPending, target != origin, settings.hasFullAccess || Self.freePreviewRange.contains(target) {
+            AppAnalytics.log(.wallpaperChanged, source: .wallpaper, layout: layout)
+        }
         isScrolling = false
         if !settings.hasFullAccess {
-            let settled = min(3, max(-3, target))
+            let settled = min(Self.freeBoundaryRange.upperBound, max(Self.freeBoundaryRange.lowerBound, target))
             if settled != target {
                 var transaction = Transaction()
                 transaction.disablesAnimations = true
@@ -1273,8 +1378,8 @@ private struct WallpaperWorkshopView: View {
             } else {
                 position = settled
             }
-            let enteredLockedBoundary = (-2...2).contains(origin) && !(-2...2).contains(settled)
-            let pushedPastLockedBoundary = userScrollPending && !(-2...2).contains(origin) && target != settled
+            let enteredLockedBoundary = Self.freePreviewRange.contains(origin) && !Self.freePreviewRange.contains(settled)
+            let pushedPastLockedBoundary = userScrollPending && !Self.freePreviewRange.contains(origin) && target != settled
             if (enteredLockedBoundary || pushedPastLockedBoundary), pendingAction == nil {
                 requestPaywall(.preview(position: settled))
             }
@@ -1294,10 +1399,12 @@ private struct WallpaperWorkshopView: View {
     }
 
     private var paywall: some View {
+        let context = AppAnalytics.Paywall(scene: .wallpaperLimit, entry: pendingAction?.entry ?? .preview,
+                                           source: .wallpaper, layout: layout)
         #if DEBUG
-        V2LifetimePaywallView(scene: .wallpaperLimit, onMockPurchase: { settings.mockIAP = true })
+        return V2LifetimePaywallView(context: context, onMockPurchase: { settings.mockIAP = true })
         #else
-        V2LifetimePaywallView(scene: .wallpaperLimit)
+        return V2LifetimePaywallView(context: context)
         #endif
     }
 
@@ -1312,15 +1419,25 @@ private struct WallpaperWorkshopView: View {
         pendingAction = nil
         if settings.hasFullAccess {
             switch action {
-            case .layout(let candidate): selectLayout(candidate)
-            case .export(let content, let layout): performExport(content, layout: layout)
-            case .preview(let target): moveCarousel(to: target)
+            case .layout(let candidate):
+                selectLayout(candidate)
+                #if os(iOS)
+                if CalendarReviewPolicy.hasPendingDelightMoment { reviewTrigger += 1 }
+                #endif
+            case .export(let content, let layout):
+                performExport(content, layout: layout)
+            case .preview(let target):
+                moveCarousel(to: target)
+                #if os(iOS)
+                if CalendarReviewPolicy.hasPendingDelightMoment { reviewTrigger += 1 }
+                #endif
             }
         }
     }
 
     private func selectLayout(_ candidate: WallpaperLayout) {
         guard candidate != layout else { return }
+        AppAnalytics.log(.wallpaperLayout, source: .wallpaper, layout: candidate)
         layoutAnimationRevision += 1
         let revision = layoutAnimationRevision
         guard !reduceMotion else {
@@ -1343,26 +1460,6 @@ private struct WallpaperWorkshopView: View {
             }
         }
         .pickerStyle(.segmented)
-        .allowsHitTesting(settings.hasFullAccess)
-        .accessibilityHidden(!settings.hasFullAccess)
-        .overlay {
-            if !settings.hasFullAccess {
-                HStack(spacing: 0) {
-                    ForEach(WallpaperLayout.allCases) { candidate in
-                        Button {
-                            requestPaywall(.layout(candidate))
-                        } label: {
-                            Color.clear
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(candidate.title(locale: locale))
-                        .accessibilityAddTraits(candidate == layout ? .isSelected : [])
-                    }
-                }
-            }
-        }
         .padding(.horizontal, 24)
         .frame(maxWidth: 440)
     }
@@ -1540,33 +1637,101 @@ struct WallpaperCompositionCanvas: View {
 
 }
 
-private struct CatalogDetailOverlay: View {
-    let item: CatalogItem
-    let close: () -> Void
-    var preservesCardAspectRatio = false
+// Let each source own its selection and dismissal while drawing above the system tab bar.
+struct PhoneQuoteDetailKey: PreferenceKey {
+    struct Request {
+        let content: DailyContentPack
+        let showsBinding: Bool
+        let source: AppAnalytics.Source
+        let close: () -> Void
+    }
+
+    static var defaultValue: Request? { nil }
+    static func reduce(value: inout Request?, nextValue: () -> Request?) {
+        value = nextValue() ?? value
+    }
+}
+
+private struct PhoneQuoteDetailLayer: View {
+    let detail: PhoneQuoteDetailKey.Request?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AccessibilityFocusState private var headingFocused: Bool
 
     var body: some View {
-        GeometryReader { proxy in
-            let width = preservesCardAspectRatio
-                ? max(1, min(proxy.size.width - 48, (proxy.size.height - 48) * 2 / 3))
-                : min(max(proxy.size.width - 28, 300), 620)
-            let height = preservesCardAspectRatio
-                ? width * 3 / 2
-                : min(max(proxy.size.height - 44, 470), width * 1.56)
-            ZStack {
-                CalendarPalette.overlay.opacity(0.62).ignoresSafeArea().contentShape(Rectangle()).onTapGesture(perform: close)
-                TodayDetailCard(
-                    content: item.content, close: close,
-                    headingFocused: $headingFocused,
-                    showsBinding: false,
-                    showsBackingSheets: false
-                )
-                .frame(width: width, height: height)
+        ZStack(alignment: .top) {
+            if let detail {
+                Color.black.opacity(0.56)
+                    .ignoresSafeArea()
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: detail.close)
+                    .accessibilityHidden(true)
+                    .transition(.opacity)
+                GeometryReader { proxy in
+                    let size = PhoneCalendarLayout.detailSize(in: proxy.size, isToday: detail.showsBinding)
+                    TodayDetailCard(
+                        content: detail.content, source: detail.source, close: detail.close,
+                        headingFocused: $headingFocused,
+                        showsBinding: detail.showsBinding
+                    )
+                    .frame(width: size.width, height: size.height)
+                    .padding(.top, PhoneCalendarLayout.detailTop)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityAddTraits(.isModal)
+                    .accessibilityAction(.escape, detail.close)
+                    .onAppear { headingFocused = true }
+                }
+                .transition(reduceMotion ? .opacity : .scale(scale: 0.94).combined(with: .opacity))
+                .zIndex(1)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .onAppear { headingFocused = true }
+        .animation(.easeInOut(duration: 0.22), value: detail != nil)
+    }
+}
+
+struct QuoteDetailOverlay: View {
+    enum Layout {
+        case phone, standard, spread
+    }
+
+    let content: DailyContentPack
+    let layout: Layout
+    var source: AppAnalytics.Source = .yearbook
+    let close: () -> Void
+    @AccessibilityFocusState private var headingFocused: Bool
+
+    var body: some View {
+        if layout == .phone {
+            // Conceal the underlying navigation title without moving the list.
+            CalendarPalette.appBackground
+                .frame(height: PhoneCalendarLayout.headerHeight)
+                .frame(maxHeight: .infinity, alignment: .top)
+                .preference(key: PhoneQuoteDetailKey.self, value: .init(
+                    content: content, showsBinding: false, source: source, close: close
+                ))
+        } else {
+            GeometryReader { proxy in
+                let width = layout == .spread
+                    ? max(1, min(proxy.size.width - 48, (proxy.size.height - 48) * 2 / 3))
+                    : min(max(proxy.size.width - 28, 300), 620)
+                let height = layout == .spread
+                    ? width * 3 / 2
+                    : min(max(proxy.size.height - 44, 470), width * 1.56)
+                ZStack {
+                    CalendarPalette.overlay.opacity(0.62)
+                        .ignoresSafeArea()
+                        .contentShape(Rectangle())
+                        .onTapGesture(perform: close)
+                    TodayDetailCard(
+                        content: content, source: source, close: close,
+                        headingFocused: $headingFocused,
+                        showsBinding: false
+                    )
+                    .frame(width: width, height: height)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .onAppear { headingFocused = true }
+        }
     }
 }
 

@@ -168,9 +168,66 @@ enum DailyArtworkQA {
             .write(to: folder.appendingPathComponent("results.json"))
     }
 
+    private static func checkWallpaperTypography() async throws {
+        let folder = URL.cachesDirectory.appendingPathComponent("WallpaperTypographyQA", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let examples = ["pack-0001", "pack-0002", "pack-0335", "pack-0018", "pack-0071", "pack-0273",
+                        "pack-0021", "pack-0164", "pack-0318", "pack-0050", "pack-0008", "pack-0220"]
+        var report = ["id,language,target,size,x,y,right,bottom,issues"]
+        var failures: [String] = []
+        for language in ["zh-Hant", "zh-Hans"] {
+            let locale = Locale(identifier: language)
+            for page in DailyArtworkCatalog.pages {
+                await Task.yield()
+                guard let placement = WallpaperQuoteLayout.placement(for: page, locale: locale) else {
+                    failures.append("\(page.id)-\(language)")
+                    report.append("\(page.id),\(language),0,0,0,0,0,0,missing")
+                    continue
+                }
+                let bounds = placement.lines.reduce(CGRect.null) { $0.union($1) }
+                let target = WallpaperQuoteLayout.targetSize(for: page)
+                var issues: [String] = []
+                if !WallpaperQuoteLayout.safeArea.contains(bounds) { issues.append("overflow") }
+                for (i, line) in placement.lines.enumerated() {
+                    if placement.lines.prefix(i).contains(where: { line.intersects($0) }) { issues.append("overlap") }
+                    for face in page.widgetComposition?.protectedRegions ?? [] {
+                        let rect = CGRect(x: face.x * 360, y: face.y * 540, width: face.width * 360, height: face.height * 540)
+                        if rect.intersects(line) { issues.append("portrait") }
+                    }
+                }
+                if !issues.isEmpty { failures.append("\(page.id)-\(language)") }
+                report.append("\(page.id),\(language),\(target),\(placement.fontSize),\(bounds.minX),\(bounds.minY),\(bounds.maxX),\(bounds.maxY),\(issues.joined(separator: "|"))")
+                if language == "zh-Hant", ProcessInfo.processInfo.arguments.contains("--wallpaper-type-previews") {
+                    let preview = WallpaperCompositionCanvas(content: page.content, layout: .original)
+                        .environment(\.locale, locale).frame(width: 360, height: 782)
+                    let renderer = ImageRenderer(content: preview)
+                    guard let bytes = renderer.uiImage?.jpegData(compressionQuality: 0.90) else {
+                        throw WallpaperExportError.renderingFailed
+                    }
+                    try bytes.write(to: folder.appendingPathComponent("\(page.id).jpg"))
+                }
+                guard examples.contains(page.id) else { continue }
+                try autoreleasepool {
+                    let url = try WallpaperExporter.export(content: page.content, layout: .original, locale: locale)
+                    let data = try Data(contentsOf: url)
+                    precondition(UIImage(data: data)?.size == WallpaperExporter.outputPixelSize)
+                    try data.write(to: folder.appendingPathComponent("\(page.id)-\(language).jpg"))
+                }
+            }
+        }
+        try report.joined(separator: "\n").write(to: folder.appendingPathComponent("report.csv"), atomically: true, encoding: .utf8)
+        precondition(DailyArtworkCatalog.pages.count == 365 && failures.isEmpty,
+                     "Check WallpaperTypographyQA/report.csv for unsafe placements: \(failures)")
+        try "done".write(to: folder.appendingPathComponent("done.txt"), atomically: true, encoding: .utf8)
+    }
+
     static func run() async throws {
         guard !didRun else { return }
         didRun = true
+        if ProcessInfo.processInfo.arguments.contains("--wallpaper-type-qa") {
+            try await checkWallpaperTypography()
+            return
+        }
         if ProcessInfo.processInfo.arguments.contains("--today-solar-term-qa") {
             try renderTodaySolarTermSamples()
             return
@@ -296,7 +353,7 @@ private struct LocalizationDetailPreview: View {
     @AccessibilityFocusState private var headingFocused: Bool
     var body: some View {
         TodayDetailCard(content: content, close: {}, headingFocused: $headingFocused,
-                        showsBinding: false, showsBackingSheets: false)
+                        showsBinding: false)
     }
 }
 #endif

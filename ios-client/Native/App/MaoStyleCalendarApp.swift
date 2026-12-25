@@ -4,6 +4,7 @@ import SwiftUI
 @main
 struct MaoStyleCalendarApp: App {
     @StateObject private var settings = AppSettingsLibrary()
+    @StateObject private var quoteLibrary = UserQuoteLibraryStore()
     #if os(iOS)
     @Environment(\.scenePhase) private var scenePhase
     #endif
@@ -18,6 +19,7 @@ struct MaoStyleCalendarApp: App {
         WindowGroup {
             StartupView()
                 .environmentObject(settings)
+                .environmentObject(quoteLibrary)
                 #if os(iOS)
                 .task(id: scenePhase) {
                     settings.startStoreKit()

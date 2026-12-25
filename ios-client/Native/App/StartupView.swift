@@ -29,6 +29,7 @@ struct StartupView: View {
                 let arguments = ProcessInfo.processInfo.arguments
                 if arguments.contains("--review-onboarding-language=en") { settings.debugLanguage = .english }
                 if arguments.contains("--review-onboarding-language=zh") { settings.debugLanguage = .chinese }
+                if arguments.contains("--review-onboarding-language=zh-Hant") { settings.debugLanguage = .traditionalChinese }
                 shouldPresent = shouldPresent || settings.alwaysShowsOnboarding ||
                     arguments.contains("--review-onboarding") || reviewPage > 0
                 #endif
@@ -43,7 +44,7 @@ struct StartupView: View {
         let prefix = "--review-onboarding-page="
         guard let value = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix(prefix) }),
               let page = Int(value.dropFirst(prefix.count)) else { return 0 }
-        return min(3, max(0, page))
+        return max(0, page)
         #else
         return 0
         #endif

@@ -1,0 +1,12 @@
+Edit the supplied transparent promotional artwork into a matching localized edition. Reproduce the complete single freestanding product still life in portrait 2:3, on a fully TRANSPARENT ALPHA canvas, same scale, exact object proportions, framing and composition as the reference. No external title, wall, red background, matte frame or backdrop. Keep the straight-on black titanium phone with 9:41 status bar and centered island, ivory UI with tiny red underline, neat search field, two tabs, and exactly six separate horizontal woodcut strips (in order red mountains and sun, dark green windswept pine, navy magnifier and book, vermilion team rowing, green writing nib on open notebook, blue lantern). Maintain their order, right aligned engravings, large dark serif left labels. Keep the upper right red plum branch, and the front slightly tilted antique cream quotation bookmark across phone base: copper eyelet and scarlet ribbon, red calligraphic text on left, young reader in grey cap and uniform reading by a bright oil lamp on right, autumn leaves, layered blue mountains, tiny embroidered red silk pouch with gold pine and tassel at lower left, polished fountain pen across bottom. Show all of the pen, tassel and flowers inside frame. Retain the original lighting, fine texture, linework, sophisticated realism, warm subtle paper tone, strong contrast and sharp, beautiful typography. Only change lettering. Render every string below exactly once in specified position without quotation marks, no additions, no extra numbers except time. Preserve all six labels, no clipping. English edition. Replace all Chinese lettering, no Chinese words anywhere, all user interface text precisely typeset in bold Source Serif. UI heading “Topics”. Search placeholder in light grey regular “Search quotes, sources, or keywords”. Tabs “Topics” and “Saved”. Six black serif left labels from top down below. Scale labels down to a uniform smaller bold 25px font size so the full titles fit without touching the icons. Wrap to two balanced lines if necessary. 
+Key Contradictions
+Protracted Effort
+Investigation & Reality
+Teamwork & Leadership
+Reflection & Growth
+Independence & Spark
+On bookmark replace the original quote with this precise English text in strong, readable dark red elegant bold italic serif on three lines on the left, clear of the illustration:
+To understand the
+future, you must
+look at history.
+Proofread each word exactly, preserve comma and period.

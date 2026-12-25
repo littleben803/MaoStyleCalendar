@@ -1,0 +1,21 @@
+{
+  "date": "2026-12-24",
+  "device": "search-results",
+  "locale": "zh-Hant",
+  "status": "archived_pending_visual_review",
+  "uploaded": false,
+  "assets": "Promotional illustrations",
+  "files": [
+    {
+      "file": "AppStore-search-zh-Hant-3840x2560.png",
+      "size": [
+        3840,
+        2560
+      ],
+      "mode": "RGB",
+      "alpha": false,
+      "sha256": "da43aca9f29843715e9c213d484b6b186eaf252f9681013bef6faf0ca2e6aa87",
+      "source": "../../source/20261224-zh-Hant/layout.html"
+    }
+  ]
+}

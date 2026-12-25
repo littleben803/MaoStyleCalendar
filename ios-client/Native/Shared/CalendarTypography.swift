@@ -1,6 +1,9 @@
 import SwiftUI
 import CoreText
 import Foundation
+#if os(iOS)
+import UIKit
+#endif
 
 enum CalendarResources {
     static let bundle: Bundle? = {
@@ -57,4 +60,34 @@ enum CalendarTypography {
         }
         return Font(CTFontCreateWithFontDescriptor(descriptor, size, nil))
     }
+
+    #if os(iOS)
+    static func uiFont(_ role: Role, size: CGFloat) -> UIFont {
+        let name: String
+        var weight: Int?
+        switch role {
+        case .chineseTitle, .chineseQuote:
+            _ = titleRegistration
+            name = "SourceHanSerifSC-Bold"
+        case .chineseBody:
+            return UIFont.systemFont(ofSize: size, weight: .regular)
+        case .englishTitle, .englishQuote:
+            _ = englishRegistration
+            name = "SourceSerif4Roman-ExtraLight"
+            weight = role == .englishTitle ? 700 : 600
+        case .date:
+            _ = dateRegistration
+            name = "LibreBodoni-Regular"
+            weight = 700
+        }
+        var descriptor = CTFontDescriptorCreateWithAttributes([kCTFontNameAttribute: name] as CFDictionary)
+        if let weight {
+            descriptor = CTFontDescriptorCreateCopyWithVariation(descriptor, NSNumber(value: 2003265652), Double(weight))
+        }
+        if role == .englishTitle || role == .englishQuote {
+            descriptor = CTFontDescriptorCreateCopyWithVariation(descriptor, NSNumber(value: 1869640570), Double(min(60, max(8, size))))
+        }
+        return CTFontCreateWithFontDescriptor(descriptor, size, nil) as UIFont
+    }
+    #endif
 }
